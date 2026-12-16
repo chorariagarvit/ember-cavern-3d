@@ -34,12 +34,19 @@ Touch devices get on-screen buttons automatically.
 Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`), so each level is identical every time, and get longer and harder (more pits, flying UFOs, gap jumps, taller towers, extra spiders). Clearing a level unlocks the next one.
 
 ## Deploy (any static host)
-Upload the folder as-is; the entry point is `index.html`.
+Upload the folder as-is; the entry point is `index.html`. There is no build step.
 
-* **GitHub Pages / Netlify / Cloudflare Pages / Vercel**: point at this folder, no build command, publish directory `.`
-* **AWS S3 + CloudFront**: `aws s3 sync . s3://YOUR-BUCKET --exclude "README.md"` then invalidate the CloudFront distribution. Make sure `.webmanifest` is served as `application/manifest+json` (optional) and `.ttf` as `font/ttf`.
+**Full step-by-step guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** covering:
 
-After you change any file, bump `CACHE` in `sw.js` (e.g. `embercavern-v2`) so returning players get the update.
+| Host | Quick version |
+|---|---|
+| [GitHub Pages](docs/DEPLOYMENT.md#1-github-pages) | Settings, Pages, deploy from branch `main` / root |
+| [Netlify](docs/DEPLOYMENT.md#2-netlify) | Drag the folder onto app.netlify.com/drop, or import the repo (no build command) |
+| [Cloudflare Pages](docs/DEPLOYMENT.md#3-cloudflare-pages) | Connect the repo, no build command, output directory `/` |
+| [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
+| [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
+
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v2`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup
@@ -48,5 +55,6 @@ After you change any file, bump `CACHE` in `sw.js` (e.g. `embercavern-v2`) so re
     js/vendor/three.min.js  three.js r128 (MIT), self-hosted
     fonts/PressStart2P.ttf  Press Start 2P (SIL OFL), self-hosted
     sw.js, manifest.webmanifest, icon.svg   offline + installable app
+    docs/DEPLOYMENT.md    detailed deployment guide
 
 All art, code and sounds are original to this project.
