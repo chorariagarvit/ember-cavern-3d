@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Ember Cavern 3D</title>
+<meta name="description" content="A free 3D platformer in your browser: grab the trophy, escape 50 caves, build your own levels. Progress is saved in your browser.">
+<meta name="theme-color" content="#0b0b16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/PressStart2P.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div>SCORE <b id="hScore">000000</b></div>
+  <div>LEVEL <b id="hLevel">1</b></div>
+  <div>LIVES <b id="hLives">3</b></div>
+  <div id="hTrophy">TROPHY: <b>NOT YET</b></div>
+  <div id="hGun" style="display:none"><b>GUN</b> [X]</div>
+  <div id="fuelwrap">JET <div id="fuelbar"><div id="fuel"></div></div></div>
+</div>
+<div id="toast"></div>
+<div id="overlay">
+  <h1 id="oTitle">EMBER<br>CAVERN 3D</h1>
+  <h2 id="oSub">Grab the trophy. Escape 50 caves.</h2>
+  <p id="oBody">Grab the <b style="color:#ffd23f">TROPHY</b>, then reach the <b style="color:#6dff8a">EXIT DOOR</b>.<br>
+  Collect gems for points. Avoid fire, water, weeds and monsters.<br><br>
+  <b>← →</b> / <b>A D</b> move &nbsp; <b>↑</b> / <b>W</b> / <b>SPACE</b> jump<br>
+  <b>X</b> / <b>Z</b> / <b>CTRL</b> shoot (when you have the gun) &nbsp; <b>M</b> sound<br>
+  Hold jump with the jetpack to fly.</p>
+  <div class="go" id="oGo">PRESS ENTER OR CLICK TO START</div>
+  <div class="fine" id="oBest"></div>
+  <div class="menu" id="oLevels"></div>
+  <div class="menu"><button class="pbtn" id="oEdit">LEVEL EDITOR (E)</button><button class="pbtn" id="oCustom">PLAY MY LEVEL (C)</button><button class="pbtn" id="oReset">RESET PROGRESS</button></div>
+  <div class="fine">An original indie browser game. All art, code and sounds are made for this project.</div>
+</div>
+<div id="editor">
+  <div class="row"><h3>LEVEL EDITOR</h3><span class="lab">Left-click / drag to paint &middot; right-click to erase &middot; one Start, Door and Trophy needed</span></div>
+  <div class="row" id="ePal"></div>
+  <div class="row">
+    <button class="pbtn" id="eW-">- WIDTH</button><span class="lab" id="eWlab">40</span><button class="pbtn" id="eW+">+ WIDTH</button>
+    <select id="eTheme"><option value="0">Theme: Cellar</option><option value="1">Theme: Caverns</option><option value="2">Theme: Depths</option></select>
+    <button class="pbtn" id="ePlay" style="color:#6dff8a">&#9654; TEST PLAY</button>
+    <button class="pbtn" id="eSave">SAVE</button>
+    <button class="pbtn" id="eClear">CLEAR</button>
+    <button class="pbtn" id="eExport">EXPORT</button>
+    <button class="pbtn" id="eImport">IMPORT</button>
+    <button class="pbtn" id="eExit">EXIT</button>
+  </div>
+  <div id="eWrap"><canvas id="ec"></canvas></div>
+  <textarea id="eText" spellcheck="false" placeholder="Export puts your level here as text. Paste a level here and press IMPORT to load it."></textarea>
+  <div id="eMsg"></div>
+</div>
+<div id="touch">
+  <div class="grp"><button id="bL">◀</button><button id="bR">▶</button></div>
+  <div class="grp"><button id="bF">✸</button><button id="bJ">▲</button></div>
+</div>
+
+<script src="js/vendor/three.min.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
