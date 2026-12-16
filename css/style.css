@@ -7,7 +7,7 @@
   #hud .ok{color:#6dff8a}
   #fuelwrap{display:none;align-items:center;gap:8px}
   #fuelbar{width:90px;height:10px;border:2px solid #fff;background:#222}
-  #fuel{height:100%;width:100%;background:linear-gradient(90deg,#ff6a00,#ffd23f)}
+  #fuel{height:100%;width:100%;transition:none;will-change:width;background:linear-gradient(90deg,#ff6a00,#ffd23f)}
   #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:14px;text-align:center;text-shadow:3px 3px 0 #000;color:#ffd23f;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;line-height:1.6}
   #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at center,rgba(20,8,24,.72),rgba(0,0,0,.92));padding:24px;cursor:pointer}
   #overlay h1{font-size:clamp(22px,5vw,46px);color:#ff4b3a;text-shadow:4px 4px 0 #5a0d06,0 0 24px rgba(255,90,40,.55);line-height:1.3;margin-bottom:10px}
@@ -21,6 +21,10 @@
   #touch button{width:68px;height:68px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(20,20,40,.55);color:#fff;font:inherit;font-size:20px;touch-action:none}
   #touch button.on{background:rgba(255,210,63,.45)}
   body.touch #touch{display:flex}
+  #hMenu{pointer-events:auto;padding:6px 8px;font-size:9px}
+  #pause{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,5,15,.78)}
+  #pause h2{font-size:clamp(18px,3.5vw,30px);color:#ffd23f;text-shadow:3px 3px 0 #5a3d00;margin-bottom:10px}
+  #pause .pbtn{min-width:240px;font-size:12px;padding:13px 16px}
   #overlay .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:18px}
   .pbtn{font-family:inherit;font-size:10px;color:#fff;background:#23233a;border:2px solid #5a5f8a;padding:10px 12px;cursor:pointer;line-height:1.4}
   .pbtn:hover{border-color:#ffd23f}
@@ -35,7 +39,7 @@
   #editor .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   #editor .sw{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border:1px solid #000}
   #eWrap{flex:1;min-height:120px;overflow:auto;border:2px solid #5a5f8a;background:#000}
-  #ec{display:block;touch-action:none;cursor:crosshair}
+  #ec{position:static;inset:auto;width:auto;height:auto;display:block;touch-action:none;cursor:crosshair}   /* undo the full-screen rule meant for the 3D canvas */
   #eText{width:100%;height:56px;background:#14142a;color:#cfd6ff;border:2px solid #5a5f8a;font:11px monospace;user-select:text;-webkit-user-select:text;touch-action:auto;resize:vertical}
   #eMsg{font-size:9px;color:#ffd23f;min-height:14px;line-height:1.5}
   #eTheme{font-family:inherit;font-size:10px;background:#23233a;color:#fff;border:2px solid #5a5f8a;padding:9px 6px}

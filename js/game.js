@@ -21,7 +21,7 @@ function lvl(W, fn){
   return g.map(r=>r.join(''));
 }
 /* Legend: # brick  ^ fire  ~ water  w weeds  S start  D exit door
-   G blue gem  R ruby  O gold ring  T trophy  J jetpack  P gun  E spider  U ufo */
+   G blue gem  R ruby  O gold ring  T trophy  J jetpack  P revolver  A ammo box  E spider  U ufo */
 const LEVELS = [
   { name:'THE BURNING CELLAR',
     theme:{brick:'#a8452a', mortar:'#4a1b10', bg:0x140a10, back:0x6b4a4a, amb:0xb59090, key:0xffd9a8},
@@ -38,7 +38,7 @@ const LEVELS = [
   { name:'THE FLOODED CAVERNS',
     theme:{brick:'#3b5fa8', mortar:'#14213f', bg:0x07101c, back:0x4a5f86, amb:0x8aa4d6, key:0xbfe0ff},
     grid: lvl(60,(f,p)=>{
-      f(11,0,59,'#'); f(11,10,12,'~'); f(11,26,29,'~'); f(11,52,54,'~');
+      f(11,0,59,'#'); f(11,10,12,'~'); f(11,26,29,'~'); f(11,38,54,'~');
       p(10,2,'S'); f(10,5,6,'G'); f(9,10,12,'G'); f(10,15,16,'G');
       p(10,20,'^'); p(10,23,'E');
       f(9,27,28,'#'); p(8,27,'R'); p(8,28,'R');
@@ -54,17 +54,17 @@ const LEVELS = [
   { name:'THE HAUNTED DEPTHS',
     theme:{brick:'#6a3fa0', mortar:'#241040', bg:0x0d0716, back:0x5d4a80, amb:0xa890d6, key:0xe4ccff},
     grid: lvl(64,(f,p)=>{
-      f(11,0,63,'#'); f(11,12,13,'^'); f(11,40,42,'^');
-      p(10,2,'S'); p(10,6,'P'); f(10,24,25,'w');
+      f(11,0,63,'#'); f(11,12,13,'^'); f(11,29,34,'^'); f(11,40,42,'^');
+      p(10,2,'S'); f(10,24,25,'w');
       f(9,8,10,'#'); f(8,8,10,'G');
-      p(10,16,'E'); f(9,16,18,'#'); f(8,16,18,'G');
+      f(9,16,18,'#'); f(8,16,18,'G'); p(10,38,'E');
       f(7,20,23,'#'); f(6,20,23,'G');
-      f(5,25,28,'#'); f(4,25,28,'G');
+      f(5,25,28,'#'); f(4,25,28,'G'); p(4,26,'P');
       f(3,30,33,'#'); p(2,32,'T'); p(2,30,'O'); p(2,33,'O');
       f(5,35,37,'#'); p(4,36,'R');
       f(7,39,41,'#'); f(6,39,41,'G');
       f(9,43,45,'#'); p(8,44,'R');
-      f(10,47,48,'G'); p(10,52,'E'); p(10,57,'E'); p(5,49,'U'); p(6,55,'U');
+      f(10,47,48,'G'); p(10,46,'A'); p(10,52,'E'); p(10,57,'E'); p(5,49,'U'); p(6,55,'U');
       f(10,59,60,'G'); p(10,61,'D');
     })}
 ];
@@ -89,13 +89,44 @@ function genLevel(n){            /* n = 4..50 (1-based) */
   if(n>=6) kinds.push('ufo');
   if(n>=8) kinds.push('gap');
   const plan=[]; for(let i=0;i<segCount;i++) plan.push(kinds[ri(0,kinds.length-1)]);
-  plan[ri(1,segCount-2)]='tower';
+  /* the trophy section: deep in the level, and harder the further you get */
+  const tk = n<10 ? 'tower' : (n>=20 && n%2===1) ? 'vault' : 'island';
+  plan[n>=8 ? ri(Math.floor(segCount*0.5),segCount-1) : ri(1,segCount-2)]='tower';
   if(n>=20){ const ti=plan.indexOf('tower'); let j=ri(0,segCount-1); if(j===ti) j=(j+1)%segCount; plan[j]='tower2'; }
-  let x=7;
-  set(10,2,'S'); set(10,5,'P'); set(10,4,'G');
-  if(n%5===0||R()<0.25) set(10,6,'J');
-  for(const kind of plan){
-    let len=8;
+  /* the revolver is handed out at the start, so every level must have something to shoot */
+  for(let i=0;i<2;i++) if(plan[i]==='enemy'||plan[i]==='ufo') plan[i]=i?'pit':'plat';   /* nothing hostile in the first two sections */
+  if(!plan.some(k=>k==='enemy'||k==='ufo')){ let j=ri(2,segCount-1); while(plan[j]==='tower'||plan[j]==='tower2'){ j++; if(j>=segCount) j=2; } plan[j]='enemy'; }
+  /* the revolver and jetpack lie somewhere in the cave: the revolver always before the first monster */
+  const jet=(n%5===0||R()<0.25);                             /* about 1 level in 3 hides a jetpack */
+  const firstMon=plan.findIndex(k=>k==='enemy'||k==='ufo');
+  const gi=ri(1,firstMon-1);                                 /* never in the first section, never after a monster */
+  let ji=-1; if(jet){ ji=ri(1,segCount-1); if(ji===gi) ji=gi+1<segCount?gi+1:1; }
+  /* seven different openers so levels do not all start the same way; cycles with the level number */
+  const raise=(c,h)=>{ for(let k=0;k<h;k++) set(10-k,c,'#'); };
+  const op=(n-4)%7; let x;
+  if(op===0){                                   /* flat start */
+    set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); x=7; }
+  else if(op===1){                              /* raised ledge: drop down to the cave floor */
+    for(let c=0;c<=5;c++) raise(c,2);
+    set(8,2,'S'); set(8,3,'G'); set(8,4,'G'); set(8,5,'G'); x=8; }
+  else if(op===2){                              /* staircase down */
+    [3,3,2,2,1,1].forEach((h,c)=>raise(c,h));
+    set(7,1,'S'); set(8,2,'G'); set(8,3,'G'); set(9,4,'G'); set(9,5,'G'); x=8; }
+  else if(op===3){                              /* roofed tunnel */
+    const tl=ri(8,11); for(let c=0;c<=tl;c++){ set(5,c,'#'); set(6,c,'#'); }
+    set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); set(10,tl-1,'G'); x=tl+3; }
+  else if(op===4){                              /* pit straight away */
+    set(10,2,'S'); set(10,3,'G'); set(10,4,'G');
+    [6,7].forEach(c=>{ set(11,c,pit); set(9,c,'G'); }); x=9; }
+  else if(op===5){                              /* hill to climb over */
+    [1,2,3,3,3,2,1].forEach((h,i)=>raise(5+i,h));
+    set(10,2,'S'); set(10,3,'G'); set(10,4,'G'); set(7,7,'G'); set(7,8,'G'); set(7,9,'G'); x=13; }
+  else {                                        /* rock overhang above the start */
+    for(let c=0;c<=7;c++) set(6,c,'#');
+    set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); x=10; }
+  const monSegs=[];                 /* x of every monster section, used to place ammo boxes afterwards */
+  for(let si=0;si<plan.length;si++){
+    const kind=plan[si]; let len=8;
     if(kind==='pit'){ const w=ri(1,d<10?2:3); len=6+w;
       for(let i=0;i<w;i++){ set(11,x+3+i,pit); set(9,x+3+i,'G'); } }
     else if(kind==='wall'){ len=8;
@@ -104,24 +135,54 @@ function genLevel(n){            /* n = 4..50 (1-based) */
       for(let i=0;i<w;i++){ set(10,x+3+i,hc); set(9,x+3+i,'G'); } }
     else if(kind==='plat'){ len=9; const w=ri(3,5);
       for(let i=0;i<w;i++){ set(9,x+2+i,'#'); set(8,x+2+i,i%2?'G':'R'); } }
-    else if(kind==='enemy'){ len=ri(10,13);
+    else if(kind==='enemy'){ len=ri(10,13); monSegs.push(x);
       set(10,x+Math.floor(len/2),'E'); if(d>=15&&len>=12) set(10,x+Math.floor(len/2)+3,'E');
       set(10,x+2,'G'); set(10,x+len-3,'G'); set(9,x+Math.floor(len/2),'G'); }
-    else if(kind==='ufo'){ len=9;
+    else if(kind==='ufo'){ len=9; monSegs.push(x);
       set(5,x+4,'U'); for(let i=0;i<4;i++) set(10,x+2+i,'G'); }
     else if(kind==='gap'){ len=14;
       for(let i=0;i<6;i++) set(11,x+3+i,pit);
       for(let i=0;i<3;i++){ set(9,x+5+i,'#'); set(8,x+5+i,i===1?'O':'R'); } }
+    else if(kind==='tower' && tk==='island'){
+      /* small floating platforms over a hazard pit; the trophy is on the last one */
+      const k=n<20?3:(n<35?4:5), s0=x+3; const rowsA=[9];
+      for(let j=1;j<k;j++){ const r=rowsA[j-1], opts=[r-2,r,r+2].filter(v=>v>=5&&v<=9); rowsA.push(opts[ri(0,opts.length-1)]); }
+      for(let j=0;j<k;j++){ set(rowsA[j],s0+4*j,'#'); set(rowsA[j],s0+4*j+1,'#'); if(j<k-1) set(rowsA[j]-1,s0+4*j,j%2?'G':'R'); }
+      const L0=s0+4*(k-1);
+      for(let c=x+2;c<=L0+2;c++) set(11,c,pit);
+      set(rowsA[k-1]-1,L0,'T');
+      len=L0-x+6; }
+    else if(kind==='tower' && tk==='vault'){
+      /* a high platform that only the jetpack can reach; a jetpack waits at each end of the section */
+      len=14; const v=x+4;
+      for(let i=0;i<5;i++) set(3,v+i,'#');
+      set(2,v+2,'T'); set(2,v,'R'); set(2,v+4,'R');
+      set(10,x+1,'J'); set(10,x+len-2,'J');
+      if(n>=35) set(1,v+2,'U'); }
     else if(kind==='tower'||kind==='tower2'){
       const k=d>=8?4:3, rows=[9,7,5,3], s=x+2; len=4*k+4;
       for(let j=0;j<k;j++){ for(let i=0;i<3;i++){ set(rows[j],s+4*j+i,'#'); if(!(kind==='tower'&&j===k-1&&i===1)) set(rows[j]-1,s+4*j+i,j%2?'G':'R'); } }
       if(kind==='tower') set(rows[k-1]-1,s+4*(k-1)+1,'T'); else set(rows[k-1]-1,s+4*(k-1)+1,'O'); }
+    if(si===gi && g[10][x]==='.') set(10,x,'P');
+    if(si===ji){ const jc=g[10][x+1]==='.'?x+1:(g[10][x]==='.'?x:-1); if(jc>=0) set(10,jc,'J'); }
     x+=len;
   }
   if(!g.some(r=>r.includes('T'))){ /* safety: no tower got the trophy */ set(10,x-4,'T'); }
-  const W=x+7;
+  /* 6 bullets cover 1-2 monsters; ammo boxes only appear in levels with 3 or more (1 box for 3-4 monsters, 2 for 5+) */
+  const monCount=g.reduce((t,row)=>t+row.filter(ch=>ch==='E'||ch==='U').length,0);
+  if(monCount>=3){
+    const boxes=monCount>=5?2:1;
+    for(let b=0;b<boxes&&monSegs.length;b++){ const idx=Math.min(monSegs.length-1,b===0?(monSegs.length>1?1:0):monSegs.length-1); const bx=monSegs[idx]+1; if(g[10][bx]==='.') set(10,bx,'A'); }
+  }
+  /* three different endings */
+  const en=(n*2+1)%3; let W;
+  if(en===0){ W=x+7; set(10,W-3,'D'); set(10,W-5,'G'); set(10,W-6,'G'); }                 /* flat run to the door */
+  else if(en===1){                                                                         /* climb steps to a door on a plateau */
+    W=x+11; for(let i=0;i<3;i++) raise(x+2+i,i+1); for(let i=5;i<=8;i++) raise(x+i,3);
+    set(9,x+2,'G'); set(8,x+3,'G'); set(7,x+5,'G'); set(7,x+7,'D'); }
+  else {                                                                                   /* moat before the door */
+    W=x+12; [3,4].forEach(i=>{ set(11,x+i,pit); set(9,x+i,'G'); }); set(10,x+7,'G'); set(10,x+8,'G'); set(10,x+9,'D'); }
   for(let c=0;c<W;c++) if(g[11][c]==='.') g[11][c]='#';
-  set(10,W-3,'D'); set(10,W-5,'G'); set(10,W-6,'G');
   return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), grid:g.map(r=>r.slice(0,W).join('')) };
 }
 for(let n=4;n<=50;n++) LEVELS.push(genLevel(n));
@@ -226,8 +287,12 @@ function buildHero(){
   hero.flame2=hero.flame.clone(); hero.flame.position.x=-0.12; hero.flame2.position.set(0.12,-0.45,0); hero.jet.add(hero.flame2);
   hero.flame.visible=hero.flame2.visible=false;
   /* gun */
-  hero.gun=new THREE.Group(); hero.armR.add(hero.gun); hero.gun.position.set(0,-0.45,0.1); hero.gun.visible=false;
-  box(0.1,0.12,0.38,0x777c88,0,0,0.1,hero.gun); box(0.08,0.2,0.1,0x444a55,0,-0.1,-0.02,hero.gun);
+  hero.gun=new THREE.Group(); hero.armR.add(hero.gun);
+  const rev=buildRevolver(); rev.scale.setScalar(1.5); hero.gun.add(rev);
+  hero.flash=new THREE.Mesh(new THREE.SphereGeometry(0.13,8,6),new THREE.MeshBasicMaterial({color:0xffe27a,transparent:true,opacity:0.95}));
+  hero.flash.scale.set(1,1,1.8); hero.flash.position.set(0,0.03,0.8); hero.flash.visible=false; hero.gun.add(hero.flash);
+  hero.gun.rotation.x=Math.PI/2;           /* barrel follows the arm direction */
+  hero.gun.position.set(0,-0.625,0.225); hero.gun.visible=false;
   hero.root=g; hero.yaw=Math.PI/2-0.45;
   /* blob shadow */
   hero.shadow=new THREE.Mesh(new THREE.CircleGeometry(0.4,16),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:0.35,depthWrite:false}));
@@ -258,7 +323,7 @@ function updateParts(dt){
 }
 
 /* ============================== GAME STATE ============================== */
-const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,shootT:0};
+const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,shootT:0,ammo:0,emptyCd:0,hadJet:false};
 let state='title', lvlIdx=0, score=0, lives=3, levelStartScore=0, hasTrophy=false;
 let W=0,H=0, solidGrid=[], items=[], hazards=[], enemies=[], bullets=[], door=null, startPos={x:2,y:1};
 let levelGroup=null, dieT=0, clearT=0, time=0, doorMsgCd=0;
@@ -274,8 +339,20 @@ function updateHud(){
   hud.lives.textContent=lives;
   hud.trophy.innerHTML=hasTrophy?'TROPHY: <b class="ok">GOT IT - GO TO THE DOOR!</b>':'TROPHY: <b>NOT YET</b>';
   hud.gun.style.display=P.gun?'block':'none';
+  if(P.gun){ const n=P.ammo, pips='●'.repeat(n)+'○'.repeat(Math.max(0,6-n)); hud.gun.innerHTML='<b>AMMO</b> <span style="letter-spacing:2px">'+pips+'</span> '+(n>6?n:'')+' [X]'; }
   hud.fuelwrap.style.display=P.fuel>0?'flex':'none';
   hud.fuel.style.width=Math.max(0,Math.min(100,P.fuel/7*100))+'%';
+}
+
+/* the jetpack bar is refreshed every frame so it drains smoothly instead of jumping */
+let lastFuelPct=-1;
+function updateFuelHud(){
+  const on=P.fuel>0;
+  if(hud.fuelwrap.style.display!==(on?'flex':'none')) hud.fuelwrap.style.display=on?'flex':'none';
+  if(!on){ lastFuelPct=-1; return; }
+  const pct=Math.max(0,Math.min(100,P.fuel/7*100));
+  if(Math.abs(pct-lastFuelPct)>0.05){ hud.fuel.style.width=pct.toFixed(1)+'%'; lastFuelPct=pct; }
+  hud.fuel.style.opacity=pct<20?(0.55+0.45*Math.abs(Math.sin(time*8))).toFixed(2):'1';
 }
 
 const ov=$('overlay');
@@ -287,6 +364,35 @@ function hideOverlay(){ ov.style.display='none'; }
 /* ============================== LEVEL BUILD ============================== */
 const GOLD=()=>new THREE.MeshPhongMaterial({color:0xffc928,emissive:0x6b4300,shininess:90,flatShading:true});
 function gemMat(c){return new THREE.MeshPhongMaterial({color:c,emissive:c,emissiveIntensity:0.35,shininess:100,flatShading:true});}
+
+/* A revolver built from primitives: barrel, six-chamber drum, frame, hammer, wooden grip, trigger guard.
+   It points along +z with the grip hanging down (-y). */
+function buildRevolver(){
+  const g=new THREE.Group();
+  const steel=new THREE.MeshPhongMaterial({color:0xc9ceda,shininess:130,specular:0xffffff});
+  const dark=new THREE.MeshPhongMaterial({color:0x2b2f38,shininess:60});
+  const wood=new THREE.MeshPhongMaterial({color:0x7a4a22,shininess:25});
+  const brass=new THREE.MeshPhongMaterial({color:0xd9a521,shininess:110});
+  const add=(geo,mat,x,y,z,rx)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); if(rx) m.rotation.x=rx; g.add(m); return m; };
+  const cyl=(r,h,seg)=>new THREE.CylinderGeometry(r,r,h,seg||16);
+  const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+  add(cyl(0.032,0.36),steel,0,0.02,0.24,Math.PI/2);            /* barrel */
+  add(cyl(0.044,0.05),steel,0,0.02,0.43,Math.PI/2);            /* muzzle ring */
+  add(box(0.012,0.032,0.026),dark,0,0.07,0.41);                /* front sight */
+  add(cyl(0.014,0.2,10),dark,0,-0.035,0.25,Math.PI/2);         /* ejector rod */
+  add(box(0.075,0.1,0.22),steel,0,0,0.0);                      /* frame */
+  add(cyl(0.07,0.11,20),steel,0,0,0.07,Math.PI/2);             /* drum */
+  for(let i=0;i<6;i++){ const a=i/6*Math.PI*2; add(cyl(0.017,0.118,8),dark,Math.cos(a)*0.045,Math.sin(a)*0.045,0.07,Math.PI/2); } /* 6 chambers */
+  add(box(0.05,0.026,0.32),steel,0,0.062,0.12);                /* top strap */
+  const hammer=add(box(0.025,0.07,0.035),dark,0,0.095,-0.1); hammer.rotation.x=-0.5;
+  const grip=add(box(0.078,0.21,0.088),wood,0,-0.15,-0.13); grip.rotation.x=0.3;
+  const cap=add(box(0.084,0.026,0.094),brass,0,-0.25,-0.16); cap.rotation.x=0.3;
+  add(box(0.012,0.012,0.11),dark,0,-0.078,0.0);                /* trigger guard: bottom */
+  add(box(0.012,0.06,0.012),dark,0,-0.05,0.055);               /* front */
+  add(box(0.012,0.04,0.012),dark,0,-0.05,-0.055);              /* back */
+  add(box(0.01,0.042,0.012),dark,0,-0.04,-0.012);              /* trigger */
+  return g;
+}
 
 function makeItemMesh(ch){
   const g=new THREE.Group();
@@ -307,14 +413,16 @@ function makeItemMesh(ch){
       const t=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.18,10),b);t.position.set(x,0.84,0);g.add(t);});
     const s=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.1,0.2),b); s.position.y=0.5; g.add(s);
   }
-  else if(ch==='P'){
-    const a=new THREE.MeshPhongMaterial({color:0x8b92a1,shininess:90});
-    const barrel=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.16,0.16),a); barrel.position.y=0.45; g.add(barrel);
-    const grip=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.28,0.14),new THREE.MeshPhongMaterial({color:0x4a2f1b})); grip.position.set(-0.14,0.27,0); g.add(grip);
+  else if(ch==='P'){ const r=buildRevolver(); r.scale.setScalar(1.9); r.position.y=0.62; g.add(r); }
+  else if(ch==='A'){
+    const crate=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.22,0.26),new THREE.MeshPhongMaterial({color:0x4d5b2e,shininess:30})); crate.position.y=0.13; g.add(crate);
+    const bm=new THREE.MeshPhongMaterial({color:0xd9a521,shininess:110});
+    for(let i=0;i<3;i++){ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,0.1,10),bm); b.position.set(-0.12+i*0.12,0.29,0); g.add(b); }
+    const band=new THREE.Mesh(new THREE.BoxGeometry(0.43,0.04,0.27),new THREE.MeshPhongMaterial({color:0xc9c9d4})); band.position.y=0.13; g.add(band);
   }
   return g;
 }
-const ITEMDEF={G:{pts:100,r:0.4},R:{pts:200,r:0.42},O:{pts:300,r:0.42},T:{pts:1000,r:0.5},J:{pts:500,r:0.5},P:{pts:500,r:0.5}};
+const ITEMDEF={G:{pts:100,r:0.4},R:{pts:200,r:0.42},O:{pts:300,r:0.42},T:{pts:1000,r:0.5},J:{pts:500,r:0.5},P:{pts:500,r:0.5},A:{pts:0,r:0.4}};
 
 function makeSpider(){
   const g=new THREE.Group();
@@ -354,12 +462,16 @@ function makeWeeds(){
   return g;
 }
 function makeDoor(){
+  /* a recessed stone doorway set BEHIND the hero's depth plane, so the hero walks in front of it */
   const g=new THREE.Group();
-  const frame=new THREE.Mesh(new THREE.BoxGeometry(1.1,2.0,0.5),new THREE.MeshLambertMaterial({color:0x2a2a3a})); frame.position.y=1.0; g.add(frame);
-  const panel=new THREE.Mesh(new THREE.BoxGeometry(0.8,1.75,0.2),new THREE.MeshPhongMaterial({color:0x7a431c,emissive:0x000000})); panel.position.set(0,0.9,0.18); g.add(panel);
-  const knob=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8),GOLD()); knob.position.set(0.27,0.9,0.32); g.add(knob);
-  const sign=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.34),new THREE.MeshBasicMaterial({map:labelTexture('EXIT','#6dff8a','#10281a')})); sign.position.set(0,2.2,0.2); g.add(sign);
-  g.userData.panel=panel;
+  const d=new THREE.Group(); d.position.z=-0.55; g.add(d);
+  const stone=new THREE.MeshLambertMaterial({color:0x4a4a5e});
+  [-0.5,0.5].forEach(x=>{ const post=new THREE.Mesh(new THREE.BoxGeometry(0.16,2.0,0.45),stone); post.position.set(x,1.0,0); d.add(post); });
+  const lintel=new THREE.Mesh(new THREE.BoxGeometry(1.16,0.2,0.45),stone); lintel.position.set(0,2.0,0); d.add(lintel);
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(0.84,1.9,0.08),new THREE.MeshPhongMaterial({color:0x3a2210,emissive:0x000000})); panel.position.set(0,0.95,-0.05); d.add(panel);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.34),new THREE.MeshBasicMaterial({map:labelTexture('EXIT','#6dff8a','#10281a')})); sign.position.set(0,2.4,0.1); d.add(sign);
+  const light=new THREE.PointLight(0x4dff8a,0,6,1.5); light.position.set(0,1.2,1.2); g.add(light);
+  g.userData.panel=panel; g.userData.light=light;
   return g;
 }
 
@@ -369,8 +481,8 @@ function solidAt(cx,cy){
   return solidGrid[r][cx];
 }
 
-function loadLevel(n){
-  lvlIdx=n; const L=LEVELS[n], rows=L.grid; H=rows.length; W=rows[0].length;
+function loadLevel(n,custom){
+  lvlIdx=n; const L=custom||LEVELS[n], rows=L.grid; H=rows.length; W=rows[0].length;
   if(levelGroup) scene.remove(levelGroup);
   levelGroup=new THREE.Group(); scene.add(levelGroup);
   const th=L.theme;
@@ -424,7 +536,7 @@ function loadLevel(n){
 
 function resetPlayer(full){
   P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false;
-  if(full){ P.fuel=0; P.gun=false; }
+  if(full){ P.fuel=0; P.gun=false; P.ammo=0; P.hadJet=false; hero.jet.visible=false; hero.gun.visible=false; hero.flame.visible=hero.flame2.visible=false; }
   hero.root.rotation.set(0,Math.PI/2-0.45,0); hero.yaw=Math.PI/2-0.45;
   camSnap=true;
 }
@@ -432,7 +544,9 @@ function restartLevel(){
   /* Classic-style: keep score, collected gems, trophy, gun and jetpack; only the hero and living monsters reset */
   bullets.forEach(b=>{levelGroup.remove(b.m);}); bullets=[];
   enemies.forEach(e=>{ if(e.alive){e.x=e.x0;e.y=e.y0;} }); /* killed monsters stay dead */
-  resetPlayer(false); state='play'; hideOverlay(); updateHud(); toast('TRY AGAIN!',1200);
+  resetPlayer(false);
+  if(P.hadJet){ P.fuel=7; hero.jet.visible=true; }   /* a found jetpack is refuelled on respawn, so a wasted tank can never trap you */
+  state='play'; hideOverlay(); updateHud(); toast('TRY AGAIN!',1200);
 }
 
 function startGame(n){
@@ -467,7 +581,7 @@ function updatePlayer(dt){
   const target=dir*RUN, acc=P.onGround?70:42;
   if(P.vx<target) P.vx=Math.min(target,P.vx+acc*dt); else if(P.vx>target) P.vx=Math.max(target,P.vx-acc*dt);
   if(dir) P.face=dir;
-  P.jbuf-=dt; P.coyote=P.onGround?0.1:P.coyote-dt; P.fireCd-=dt; P.shootT-=dt;
+  P.jbuf-=dt; P.coyote=P.onGround?0.1:P.coyote-dt; P.fireCd-=dt; P.shootT-=dt; P.emptyCd-=dt;
   if(P.jbuf>0 && (P.onGround||P.coyote>0)){ P.vy=JUMP; P.jbuf=0; P.coyote=0; P.onGround=false; SFX.jump(); }
   P.jetting=false;
   if(P.fuel>0 && input.jump && !P.onGround && P.vy<5.5 && P.jbuf<=0){
@@ -483,17 +597,24 @@ function updatePlayer(dt){
   if(input.fire && P.gun && P.fireCd<=0) shoot();
 }
 function shoot(){
-  P.fireCd=0.32; P.shootT=0.18; SFX.shoot();
-  const m=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.1,0.1),new THREE.MeshBasicMaterial({color:0xfff27a}));
-  m.position.set(P.x+P.face*0.5,P.y+0.78,0); levelGroup.add(m);
-  bullets.push({m,x:P.x+P.face*0.5,y:P.y+0.78,vx:P.face*19,t:0});
+  if(P.ammo<=0){
+    P.fireCd=0.3; SFX.no();
+    if(P.emptyCd<=0){ toast('OUT OF AMMO!',1000); P.emptyCd=1.2; }
+    return;
+  }
+  P.ammo--; P.fireCd=0.32; P.shootT=0.18; SFX.shoot(); updateHud();
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6),new THREE.MeshBasicMaterial({color:0xffd94a}));
+  m.scale.x=2.4; m.position.set(P.x+P.face*0.7,P.y+0.95,0); levelGroup.add(m);
+  bullets.push({m,x:P.x+P.face*0.7,y:P.y+0.95,vx:P.face*19,t:0});
+  spawn(P.x+P.face*0.7,P.y+0.95,0xffc040,4,2.5);
+  if(P.ammo===0) toast('LAST BULLET USED!<br>FIND AN AMMO BOX',1500);
 }
 function updateBullets(dt){
   for(let i=bullets.length-1;i>=0;i--){
     const b=bullets[i]; b.x+=b.vx*dt; b.t+=dt; b.m.position.x=b.x;
     let dead=b.t>1.2 || solidAt(Math.floor(b.x),Math.floor(b.y));
     if(!dead) for(const e of enemies){
-      if(e.alive && overlap(b.x-0.17,b.y-0.05,b.x+0.17,b.y+0.05,e.x-e.w/2,e.y,e.x+e.w/2,e.y+e.h)){
+      if(e.alive && overlap(b.x-0.17,b.y-0.45,b.x+0.17,b.y+0.35,e.x-e.w/2,e.y,e.x+e.w/2,e.y+e.h)){
         e.alive=false; e.m.visible=false; score+=200; SFX.hit(); spawn(e.x,e.y+0.3,e.kind==='ufo'?0x6ef0ff:0xb06aff,14,5); updateHud(); dead=true; break;
       }
     }
@@ -519,9 +640,10 @@ function checkItems(){
     if(it.taken) continue;
     if(overlap(P.x-0.25,P.y,P.x+0.25,P.y+1.5,it.x-it.r,it.y-it.r,it.x+it.r,it.y+it.r)){
       it.taken=true; it.m.visible=false; score+=it.pts;
-      if(it.ch==='T'){ hasTrophy=true; SFX.trophy(); spawn(it.x,it.y+0.3,0xffd23f,30,7); toast('TROPHY!<br>NOW GO TO THE DOOR',2400); if(door){ door.open=true; door.m.userData.panel.material.color.setHex(0x1fbf55); door.m.userData.panel.material.emissive.setHex(0x0b5a22);} }
-      else if(it.ch==='J'){ P.fuel=7; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
-      else if(it.ch==='P'){ P.gun=true; hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('GUN!<br>PRESS X TO SHOOT',2200); }
+      if(it.ch==='T'){ hasTrophy=true; SFX.trophy(); spawn(it.x,it.y+0.3,0xffd23f,30,7); toast('TROPHY!<br>NOW GO TO THE DOOR',2400); if(door){ door.open=true; door.m.userData.light.intensity=1.4; door.m.userData.panel.material.color.setHex(0x2fe06a); door.m.userData.panel.material.emissive.setHex(0x14803a);} }
+      else if(it.ch==='J'){ P.fuel=7; P.hadJet=true; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
+      else if(it.ch==='P'){ P.gun=true; P.ammo=Math.max(P.ammo,6); hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('REVOLVER!<br>6 BULLETS - PRESS X TO SHOOT',2400); }
+      else if(it.ch==='A'){ P.ammo=Math.min(12,P.ammo+6); SFX.power(); spawn(it.x,it.y,0xd9a521,12,4); toast(P.gun?'+6 BULLETS':'AMMO FOUND - NEED A REVOLVER',1400); }
       else if(it.ch==='O'){ SFX.ring(); spawn(it.x,it.y,0xffd23f,12,4); }
       else { SFX.gem(); spawn(it.x,it.y,it.ch==='R'?0xff4466:0x55c0ff,8,3.5); }
       updateHud();
@@ -571,8 +693,9 @@ function animateHero(dt){
   else if(!P.onGround){ if(P.jetting){ lL=0.3; lR=-0.2; aL=-0.4; aR=-0.4; } else { lL=0.55; lR=-0.4; aL=-2.6; aR=-2.4; } }
   else if(moving){ lL=sw; lR=-sw; aL=-sw*0.8; aR=sw*0.8; }
   else { aL=Math.sin(time*2)*0.04; aR=-aL; }
-  if(P.gun && P.shootT>0) aR=-1.55;
-  else if(P.gun && state==='play' && P.onGround) aR=-0.5;
+  if(P.gun && P.shootT>0) aR=-1.5-0.35*Math.max(0,P.shootT-0.08)/0.1;   /* raised arm, recoil kick */
+  else if(P.gun && state==='play') aR=-1.3;   /* revolver held out in front, side-on to the camera */
+  hero.flash.visible=P.gun&&P.shootT>0.11;
   hero.legL.rotation.x=lL; hero.legR.rotation.x=lR; hero.armL.rotation.x=aL; hero.armR.rotation.x=aR;
   hero.head.rotation.x=(P.onGround?0:-0.08);
   if(state!=='clear'){
@@ -632,7 +755,7 @@ function frame(now){
       else { state='won'; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!','PRESS ENTER OR CLICK TO PLAY AGAIN'); }
     }
   }
-  animateWorld(dt); updateParts(dt);
+  animateWorld(dt); updateParts(dt); updateFuelHud();
   if(state!=='title'||levelGroup){ animateHero(dt); updateCamera(dt); }
   renderer.render(scene,camera);
 }
@@ -640,10 +763,10 @@ function frame(now){
 /* ============================== INPUT ============================== */
 const KEYMAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyX:'fire',KeyZ:'fire',ControlLeft:'fire',ControlRight:'fire',KeyJ:'fire'};
 window.addEventListener('keydown',e=>{
-  if(state==='editor') return;
+  if(state==='editor'){ if(e.code==='Escape'){ edSave(); exitEditor(); } return; }
   if(KEYMAP[e.code]||e.code==='Enter'||e.code==='ArrowDown') e.preventDefault();
   initAudio();
-  if(e.code==='Escape'&&customMode){ openEditor(); return; }
+  if(e.code==='Escape'||e.code==='KeyP'){ if(state==='play') pauseGame(); else if(state==='paused') resumeGame(); return; }
   if(e.code==='KeyE'&&(state==='title'||state==='over'||state==='won')){ openEditor(); return; }
   if(e.code==='KeyC'&&(state==='title'||state==='over'||state==='won')){ playCustom(true); return; }
   if(e.code==='KeyM'){ muted=!muted; Store.data.muted=muted; Store.save(); toast(muted?'SOUND OFF':'SOUND ON',900); return; }
@@ -653,7 +776,7 @@ window.addEventListener('keydown',e=>{
   input[k]=true;
 });
 window.addEventListener('keyup',e=>{ const k=KEYMAP[e.code]; if(k) input[k]=false; });
-window.addEventListener('blur',()=>{ input.left=input.right=input.jump=input.fire=false; });
+window.addEventListener('blur',()=>{ input.left=input.right=input.jump=input.fire=false; if(state==='play') pauseGame(); });
 ov.addEventListener('pointerdown',()=>{ initAudio(); if(state==='title'||state==='over'||state==='won') startGame(); });
 
 /* touch buttons */
@@ -689,8 +812,8 @@ function refreshMenu(){
 /* ============================== LEVEL EDITOR ============================== */
 let customMode=false;
 const ED_KEY='emberCavern3D.customLevel', CS=34, ED_ROWS=12, ED_MINW=16, ED_MAXW=120;
-const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['J','Jetpack','#c9c9d4'],['P','Gun','#8b92a1'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['.','Erase','#333344']];
-const VALID='.#^~wSDTGROJPEU';
+const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['.','Erase','#333344']];
+const VALID='.#^~wSDTGROJPEUA';
 const ed={rows:[],W:40,tool:'#',theme:0,painting:false,erase:false};
 const TITLE0={title:$('oTitle').innerHTML,sub:$('oSub').innerHTML,body:$('oBody').innerHTML,go:$('oGo').innerHTML};
 const edEl=$('editor'), ec=$('ec'), eMsg=$('eMsg'), eText=$('eText');
@@ -791,7 +914,7 @@ function playCustom(fromMenu){
   edEl.style.display='none'; hideOverlay(); initAudio();
   customMode=true; score=0; lives=3;
   loadLevel(0,{name:'CUSTOM LEVEL',theme:LEVELS[ed.theme].theme,grid:edSerialize()});
-  state='play'; toast('CUSTOM LEVEL<br>ESC = BACK TO EDITOR',2200);
+  state='play'; toast('CUSTOM LEVEL<br>ESC = MENU',2200);
 }
 
 $('eW-').addEventListener('click',()=>edResize(-4));
@@ -801,6 +924,7 @@ $('ePlay').addEventListener('click',()=>playCustom(false));
 $('eSave').addEventListener('click',()=>edMsg(edSave()?'Saved in this browser.':'Could not save here - use EXPORT to keep your level.'));
 $('eClear').addEventListener('click',()=>{ edBlank(ed.W); edDraw(); edMsg('Cleared.'); });
 $('eExit').addEventListener('click',()=>{ edSave(); exitEditor(); });
+$('eBack').addEventListener('click',()=>{ edSave(); exitEditor(); });
 $('eExport').addEventListener('click',()=>{
   eText.value='THEME:'+ed.theme+'\n'+edSerialize().join('\n'); eText.select();
   let ok=false; try{ navigator.clipboard.writeText(eText.value).then(()=>edMsg('Level text copied. Keep it somewhere safe!'),()=>edMsg('Level text is in the box below - copy it.')); ok=true; }catch(e){}
@@ -826,6 +950,28 @@ $('oReset').addEventListener('click',()=>{
   if(!resetArmed){ resetArmed=setTimeout(()=>{ resetArmed=0; b.textContent='RESET PROGRESS'; },3000); b.textContent='CLICK AGAIN TO CONFIRM'; return; }
   clearTimeout(resetArmed); resetArmed=0; b.textContent='RESET PROGRESS'; Store.reset(); refreshMenu();
 });
+
+/* ============================== PAUSE / MAIN MENU ============================== */
+const pauseEl=$('pause');
+function pauseGame(){
+  if(state!=='play') return;
+  state='paused'; Object.keys(input).forEach(k=>input[k]=false);
+  $('pEditor').style.display=customMode?'':'none';
+  pauseEl.style.display='flex';
+}
+function resumeGame(){
+  if(state!=='paused') return;
+  pauseEl.style.display='none'; state='play';
+}
+function goMainMenu(){
+  pauseEl.style.display='none'; recordProgress(false);       /* keeps the high score; unlocked levels are already saved */
+  customMode=false; loadLevel(0); state='title';
+  showOverlay(TITLE0.title,TITLE0.sub,TITLE0.body,TITLE0.go);
+}
+$('hMenu').addEventListener('click',e=>{ e.currentTarget.blur(); pauseGame(); });
+$('pResume').addEventListener('click',resumeGame);
+$('pMenu').addEventListener('click',goMainMenu);
+$('pEditor').addEventListener('click',()=>{ pauseEl.style.display='none'; openEditor(); });
 
 /* ============================== BOOT ============================== */
 loadLevel(0); state='title'; updateHud(); refreshMenu();

@@ -16,8 +16,9 @@ ES modules are not used, but the service worker and font loading need a web serv
 |---|---|
 | Move | ← → / A D |
 | Jump (hold with jetpack to fly) | ↑ / W / Space |
-| Shoot (after picking up the gun) | X / Z / Ctrl |
+| Shoot (revolver: 6 bullets; ammo boxes add 6, max 12) | X / Z / Ctrl |
 | Mute | M |
+| Pause / back to main menu | Esc or P (or the MENU button) |
 | Level editor / play saved custom level | E / C (title screen) |
 
 Touch devices get on-screen buttons automatically.

@@ -19,6 +19,7 @@
   <div>LIVES <b id="hLives">3</b></div>
   <div id="hTrophy">TROPHY: <b>NOT YET</b></div>
   <div id="hGun" style="display:none"><b>GUN</b> [X]</div>
+  <button id="hMenu" class="pbtn" title="Pause / main menu (Esc)">&#9776; MENU</button>
   <div id="fuelwrap">JET <div id="fuelbar"><div id="fuel"></div></div></div>
 </div>
 <div id="toast"></div>
@@ -28,7 +29,7 @@
   <p id="oBody">Grab the <b style="color:#ffd23f">TROPHY</b>, then reach the <b style="color:#6dff8a">EXIT DOOR</b>.<br>
   Collect gems for points. Avoid fire, water, weeds and monsters.<br><br>
   <b>← →</b> / <b>A D</b> move &nbsp; <b>↑</b> / <b>W</b> / <b>SPACE</b> jump<br>
-  <b>X</b> / <b>Z</b> / <b>CTRL</b> shoot (when you have the gun) &nbsp; <b>M</b> sound<br>
+  <b>X</b> / <b>Z</b> / <b>CTRL</b> shoot the revolver (6 bullets, ammo boxes refill) &nbsp; <b>M</b> sound &nbsp; <b>Esc</b> pause / menu<br>
   Hold jump with the jetpack to fly.</p>
   <div class="go" id="oGo">PRESS ENTER OR CLICK TO START</div>
   <div class="fine" id="oBest"></div>
@@ -36,8 +37,15 @@
   <div class="menu"><button class="pbtn" id="oEdit">LEVEL EDITOR (E)</button><button class="pbtn" id="oCustom">PLAY MY LEVEL (C)</button><button class="pbtn" id="oReset">RESET PROGRESS</button></div>
   <div class="fine">An original indie browser game. All art, code and sounds are made for this project.</div>
 </div>
+<div id="pause">
+  <h2>PAUSED</h2>
+  <button class="pbtn" id="pResume">RESUME</button>
+  <button class="pbtn" id="pEditor">BACK TO EDITOR</button>
+  <button class="pbtn" id="pMenu">MAIN MENU</button>
+  <div class="lab" style="margin-top:6px;font-size:9px;color:#9aa0c8">Esc or P to resume</div>
+</div>
 <div id="editor">
-  <div class="row"><h3>LEVEL EDITOR</h3><span class="lab">Left-click / drag to paint &middot; right-click to erase &middot; one Start, Door and Trophy needed</span></div>
+  <div class="row"><button class="pbtn" id="eBack" style="color:#ffd23f">&#8592; BACK TO MENU</button><h3>LEVEL EDITOR</h3><span class="lab">Left-click / drag to paint &middot; right-click to erase &middot; one Start, Door and Trophy needed &middot; Esc = back</span></div>
   <div class="row" id="ePal"></div>
   <div class="row">
     <button class="pbtn" id="eW-">- WIDTH</button><span class="lab" id="eWlab">40</span><button class="pbtn" id="eW+">+ WIDTH</button>

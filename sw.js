@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell, refresh it in the background. Bump CACHE when you ship changes. */
-const CACHE = 'embercavern-v1';
+const CACHE = 'embercavern-v3';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/game.js', 'js/vendor/three.min.js',
                'fonts/PressStart2P.ttf', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => {
