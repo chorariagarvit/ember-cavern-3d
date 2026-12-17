@@ -47,7 +47,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v5` → `embercavern-v6`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v6` → `embercavern-v7`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup
@@ -55,7 +55,7 @@ After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v5` �
     js/game.js            game, level generator, editor, save logic
     js/vendor/three.min.js  three.js r128 (MIT), self-hosted
     fonts/PressStart2P.ttf  Press Start 2P (SIL OFL), self-hosted
-    sw.js, manifest.webmanifest, icon.svg   offline + installable app
+    sw.js, manifest.webmanifest, icon.svg, icon-*.png   offline + installable app
     docs/DEPLOYMENT.md    detailed deployment guide
 
 All art, code and sounds are original to this project.

@@ -1,6 +1,23 @@
 (function(){
 'use strict';
 
+/* ============================== BOOT GUARDS ============================== */
+/* Show a clear message instead of a title screen that ignores every click. */
+function fatal(msg){
+  const go=document.getElementById('oGo'), body=document.getElementById('oBody');
+  if(body) body.innerHTML=msg;
+  if(go){ go.textContent='CANNOT START'; go.style.animation='none'; go.style.color='#ff4b3a'; }
+}
+/* Offline support goes first, so it is installed even if the 3D part fails below. */
+if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  const hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(hadController && typeof toast==='function') toast('NEW VERSION READY<br>RELOAD TO UPDATE',4000);
+  });
+}
+if(typeof THREE==='undefined'){ fatal('Could not load the 3D engine.<br>Check your connection and reload the page.'); return; }
+
 /* ============================== SAVE DATA (localStorage, no backend) ============================== */
 const Store={
   key:'emberCavern3D.v1',
@@ -11,7 +28,7 @@ const Store={
       this.data.best=Number.isFinite(b)&&b>0?b:0;
       this.data.unlocked=Number.isFinite(u)?Math.max(1,u):1;
       this.data.muted=d.muted===true; } }catch(e){} },
-  save(){ try{ localStorage.setItem(this.key,JSON.stringify(this.data)); }catch(e){} },
+  save(){ try{ localStorage.setItem(this.key,JSON.stringify(this.data)); return true; }catch(e){ return false; } },
   reset(){ this.data={best:0,unlocked:1,muted:this.data.muted}; this.save(); }
 };
 Store.load();
@@ -221,7 +238,9 @@ const SFX={
 
 /* ============================== THREE SETUP ============================== */
 const canvas=document.getElementById('c');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas,antialias:true}); }
+catch(e){ fatal('This browser or device has 3D graphics (WebGL) turned off.<br>Turn on hardware acceleration, or try another browser.'); return; }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(46,1,0.1,200);
@@ -754,6 +773,8 @@ function updateCamera(dt){
 let last=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
+  const playing=state==='play'||state==='dying'||state==='clear';
+  if(playing!==padShown){ padShown=playing; document.body.classList.toggle('playing',playing); if(!playing){ padFingers.clear(); padSync(); } }
   let dt=(now-last)/1000; last=now; if(dt>0.05) dt=0.05; if(dt<=0) dt=0.001;
   if(state==='play'){
     updatePlayer(dt); updateEnemies(dt); if(state==='play'){ updateBullets(dt); checkItems(); checkHazards(); }
@@ -764,14 +785,14 @@ function frame(now){
     if(dieT>1.4){
       if(lives>0){ restartLevel(); }
       else if(customMode){ openEditor(); toast('OUT OF LIVES<br>BACK IN THE EDITOR',2200); }
-      else { state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?','PRESS ENTER OR CLICK TO RETRY'); }
+      else { state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY'); }
     }
   } else if(state==='clear'){
     clearT+=dt;
     if(clearT>2.4){
       if(customMode){ openEditor(); toast('LEVEL COMPLETE!<br>BACK IN THE EDITOR',2200); }
       else if(lvlIdx+1<LEVELS.length){ loadLevel(lvlIdx+1); enterPlay(); toast('LEVEL '+(lvlIdx+1)+'<br>'+LEVELS[lvlIdx].name,2200); }
-      else { state='won'; pauseRequested=false; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!','PRESS ENTER OR CLICK TO PLAY AGAIN'); }
+      else { state='won'; pauseRequested=false; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!',TAP()+' TO PLAY AGAIN'); }
     }
   }
   animateWorld(dt); updateParts(dt); updateFuelHud();
@@ -797,17 +818,45 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{ const k=KEYMAP[e.code]; if(k) input[k]=false; });
 window.addEventListener('blur',()=>{ input.left=input.right=input.jump=input.fire=false; requestPause(); });
-ov.addEventListener('pointerdown',()=>{ initAudio(); if(state==='title'||state==='over'||state==='won') startGame(); });
+ov.addEventListener('click',e=>{ if(e.target&&e.target.closest&&e.target.closest('button,#oLevels')) return; initAudio(); if(state==='title'||state==='over'||state==='won') startGame(); });
 
 /* touch buttons */
-function bindBtn(id,key){
-  const b=$(id);
-  const on=e=>{ e.preventDefault(); initAudio(); if(key==='jump'&&!input.jump&&state==='play') P.jbuf=0.12; input[key]=true; b.classList.add('on'); if(state==='title'||state==='over'||state==='won') startGame(); };
-  const off=e=>{ e.preventDefault(); input[key]=false; b.classList.remove('on'); };
-  b.addEventListener('pointerdown',on); b.addEventListener('pointerup',off); b.addEventListener('pointercancel',off); b.addEventListener('pointerleave',off);
+/* Each finger holds one button. A finger can slide from one button to another (e.g. left to right). */
+const PAD={bL:'left',bR:'right',bJ:'jump',bF:'fire'};
+const padFingers=new Map();           /* pointerId -> key */
+function padSync(){
+  const held=new Set(padFingers.values());
+  for(const id in PAD){ const k=PAD[id], on=held.has(k);
+    if(on&&!input[k]){ if(k==='jump'&&state==='play') P.jbuf=0.12; input[k]=true; }
+    else if(!on&&input[k]) input[k]=false;
+    $(id).classList.toggle('on',on); }
 }
-bindBtn('bL','left'); bindBtn('bR','right'); bindBtn('bJ','jump'); bindBtn('bF','fire');
-if('ontouchstart' in window||navigator.maxTouchPoints>0) document.body.classList.add('touch');
+function padKeyAt(x,y){
+  const el=typeof document.elementFromPoint==='function'?document.elementFromPoint(x,y):null;
+  const b=el&&el.closest?el.closest('#touch button'):null;
+  return b?PAD[b.id]:null;
+}
+for(const id in PAD){
+  const b=$(id);
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); initAudio();
+    try{ b.releasePointerCapture(e.pointerId); }catch(_){}      /* let the finger move to other buttons */
+    padFingers.set(e.pointerId,PAD[id]); padSync(); });
+}
+window.addEventListener('pointermove',e=>{
+  if(!padFingers.has(e.pointerId)) return;
+  const k=padKeyAt(e.clientX,e.clientY);
+  if(k&&k!==padFingers.get(e.pointerId)){ padFingers.set(e.pointerId,k); padSync(); }
+});
+['pointerup','pointercancel'].forEach(t=>window.addEventListener(t,e=>{ if(padFingers.delete(e.pointerId)) padSync(); }));
+function enableTouch(){ document.body.classList.add('touch'); }
+const coarse=typeof window.matchMedia==='function'&&window.matchMedia('(pointer:coarse)').matches;
+if(coarse||(!window.matchMedia&&('ontouchstart' in window||navigator.maxTouchPoints>0))){
+  enableTouch();
+  $('oBody').innerHTML='Grab the <b style="color:#ffd23f">TROPHY</b>, then reach the <b style="color:#6dff8a">EXIT DOOR</b>.<br>Collect gems. Avoid fire, water, weeds and monsters.<br><br><b>&#9664; &#9654;</b> move &nbsp; <b>&#9650;</b> jump (hold to fly with the jetpack) &nbsp; <b>&#10040;</b> shoot &nbsp; <b>MENU</b> pause';
+  $('oGo').innerHTML='TAP TO START';
+} else window.addEventListener('touchstart',enableTouch,{once:true,passive:true});
+const TAP=()=>document.body.classList.contains('touch')?'TAP':'PRESS ENTER OR CLICK';
+let saveWarned=false, padShown=false;
 
 /* ============================== PROGRESS + MENU ============================== */
 function recordProgress(cleared){
@@ -815,7 +864,7 @@ function recordProgress(cleared){
   const D=Store.data;
   D.best=Math.max(D.best,score);
   if(cleared) D.unlocked=Math.max(D.unlocked,Math.min(LEVELS.length,lvlIdx+2));
-  Store.save();
+  if(!Store.save()&&!saveWarned){ saveWarned=true; toast('PROGRESS CANNOT BE SAVED<br>IN THIS BROWSER MODE',3000); }
 }
 function refreshMenu(){
   $('oBest').textContent='HIGH SCORE '+String(Store.data.best).padStart(6,'0')+'  -  LEVELS UNLOCKED '+Store.data.unlocked+'/'+LEVELS.length;
@@ -834,7 +883,7 @@ let customMode=false;
 const ED_KEY='emberCavern3D.customLevel', CS=34, ED_ROWS=12, ED_MINW=16, ED_MAXW=120;
 const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['.','Erase','#333344']];
 const VALID='.#^~wSDTGROJPEUA';
-const ed={rows:[],W:40,tool:'#',theme:0,painting:false,erase:false};
+const ed={rows:[],W:40,tool:'#',theme:0,painting:false,erase:false,pan:false};
 const TITLE0={title:$('oTitle').innerHTML,sub:$('oSub').innerHTML,body:$('oBody').innerHTML,go:$('oGo').innerHTML};
 const edEl=$('editor'), ec=$('ec'), eMsg=$('eMsg'), eText=$('eText');
 
@@ -899,7 +948,7 @@ function edPaint(e){
   ed.rows[r][c]=ch; edDraw();
 }
 ec.addEventListener('contextmenu',e=>e.preventDefault());
-ec.addEventListener('pointerdown',e=>{ ed.painting=true; ed.erase=(e.button===2); try{ec.setPointerCapture(e.pointerId);}catch(_){} edPaint(e); });
+ec.addEventListener('pointerdown',e=>{ if(ed.pan) return; ed.painting=true; ed.erase=(e.button===2); try{ec.setPointerCapture(e.pointerId);}catch(_){} edPaint(e); });
 ec.addEventListener('pointermove',e=>{ if(ed.painting) edPaint(e); });
 ec.addEventListener('pointerup',()=>{ ed.painting=false; });
 ec.addEventListener('pointercancel',()=>{ ed.painting=false; });
@@ -940,6 +989,8 @@ function playCustom(fromMenu){
   state='play'; toast('CUSTOM LEVEL<br>ESC = MENU',2200);
 }
 
+$('ePan').addEventListener('click',()=>{ ed.pan=!ed.pan; ed.painting=false; ec.classList.toggle('pan',ed.pan);
+  $('ePan').textContent=ed.pan?'MODE: SCROLL':'MODE: PAINT'; edMsg(ed.pan?'Drag to scroll the grid. Tap MODE to paint again.':''); });
 $('eW-').addEventListener('click',()=>edResize(-4));
 $('eW+').addEventListener('click',()=>edResize(4));
 $('eTheme').addEventListener('change',e=>{ ed.theme=+e.target.value; });
@@ -998,6 +1049,5 @@ $('pEditor').addEventListener('click',()=>{ pauseEl.style.display='none'; openEd
 
 /* ============================== BOOT ============================== */
 loadLevel(0); state='title'; updateHud(); refreshMenu();
-if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});
 requestAnimationFrame(frame);
 })();

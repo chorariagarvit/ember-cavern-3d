@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ember Cavern 3D</title>
 <meta name="description" content="A free 3D platformer in your browser: grab the trophy, escape 50 caves, build your own levels. Progress is saved in your browser.">
 <meta name="theme-color" content="#0b0b16">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="fonts/PressStart2P.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -45,7 +46,7 @@
   <div class="lab" style="margin-top:6px;font-size:9px;color:#9aa0c8">Esc or P to resume</div>
 </div>
 <div id="editor">
-  <div class="row"><button class="pbtn" id="eBack" style="color:#ffd23f">&#8592; BACK TO MENU</button><h3>LEVEL EDITOR</h3><span class="lab">Left-click / drag to paint &middot; right-click to erase &middot; one Start, Door and Trophy needed &middot; Esc = back</span></div>
+  <div class="row"><button class="pbtn" id="eBack" style="color:#ffd23f">&#8592; BACK TO MENU</button><h3>LEVEL EDITOR</h3><span class="lab hint">Left-click / drag to paint &middot; right-click to erase &middot; one Start, Door and Trophy needed &middot; Esc = back</span></div>
   <div class="row" id="ePal"></div>
   <div class="row">
     <button class="pbtn" id="eW-">- WIDTH</button><span class="lab" id="eWlab">40</span><button class="pbtn" id="eW+">+ WIDTH</button>
@@ -56,10 +57,11 @@
     <button class="pbtn" id="eExport">EXPORT</button>
     <button class="pbtn" id="eImport">IMPORT</button>
     <button class="pbtn" id="eExit">EXIT</button>
+    <button class="pbtn tonly" id="ePan">MODE: PAINT</button>
   </div>
+  <div id="eMsg"></div>
   <div id="eWrap"><canvas id="ec"></canvas></div>
   <textarea id="eText" spellcheck="false" placeholder="Export puts your level here as text. Paste a level here and press IMPORT to load it."></textarea>
-  <div id="eMsg"></div>
 </div>
 <div id="touch">
   <div class="grp"><button id="bL">◀</button><button id="bR">▶</button></div>

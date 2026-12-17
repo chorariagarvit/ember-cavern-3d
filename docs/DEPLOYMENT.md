@@ -28,6 +28,10 @@ js/vendor/three.min.js
 fonts/PressStart2P.ttf
 manifest.webmanifest
 icon.svg
+icon-180.png
+icon-192.png
+icon-512.png
+icon-maskable-512.png
 sw.js
 ```
 
@@ -49,7 +53,7 @@ Open the browser DevTools console: there should be no red errors. Press Enter on
 
 **Shipping an update later.** Returning players have the old files cached by the service worker. Every time you change any site file:
 
-1. Open `sw.js` and increase the number in the cache name, e.g. `const CACHE = 'embercavern-v5';` becomes `'embercavern-v6'`.
+1. Open `sw.js` and increase the number in the cache name, e.g. `const CACHE = 'embercavern-v6';` becomes `'embercavern-v7'`.
 2. Deploy as usual.
 
 Players get the new version the next time they open the game (the old cache is deleted when the new service worker activates; a second reload may be needed to see it).
@@ -332,6 +336,9 @@ aws s3 cp fonts/PressStart2P.ttf "s3://$BUCKET/fonts/PressStart2P.ttf" \
   --cache-control "public, max-age=31536000, immutable" --content-type "font/ttf"
 aws s3 cp icon.svg "s3://$BUCKET/icon.svg" \
   --cache-control "public, max-age=3600" --content-type "image/svg+xml"
+for f in icon-180.png icon-192.png icon-512.png icon-maskable-512.png; do
+  aws s3 cp "$f" "s3://$BUCKET/$f" --cache-control "public, max-age=3600" --content-type "image/png"
+done
 ```
 
 Check: `aws s3 ls "s3://$BUCKET" --recursive` should list the 8 site files.
@@ -393,7 +400,7 @@ aws s3 sync . "s3://$BUCKET" --delete \
   --cache-control "no-cache"
 aws s3 cp index.html "s3://$BUCKET/index.html" --cache-control "no-cache" --content-type "text/html; charset=utf-8"
 aws s3 cp sw.js "s3://$BUCKET/sw.js" --cache-control "no-cache" --content-type "application/javascript"
-# if you changed manifest.webmanifest, icon.svg or the font, also re-run the step 3) `aws s3 cp ... --content-type` commands from Step 2
+# if you changed manifest.webmanifest, the icons or the font, also re-run the step 3) `aws s3 cp ... --content-type` commands from Step 2
 
 aws cloudfront create-invalidation --distribution-id DISTRIBUTION_ID \
   --paths "/index.html" "/sw.js" "/js/*" "/css/*" "/manifest.webmanifest"
