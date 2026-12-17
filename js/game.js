@@ -239,7 +239,8 @@ function buildLevel(n,attempt){
   const monCount=g.reduce((t,row)=>t+row.filter(ch=>ch==='E'||ch==='U').length,0);
   if(monCount>=3){
     const boxes=monCount>=5?2:1;
-    for(let b=0;b<boxes&&monSegs.length;b++){ const [mx,mf]=monSegs[Math.min(monSegs.length-1,b===0?(monSegs.length>1?1:0):monSegs.length-1)]; if(g[mf][mx+1]==='.') set(mf,mx+1,'A'); else if(g[mf][mx]==='.') set(mf,mx,'A'); }
+    const picks=[monSegs.length>1?1:0]; if(boxes>1){ const j=monSegs.length>2?monSegs.length-1:0; if(j!==picks[0]) picks.push(j); }   /* boxes in different sections */
+    for(const j of picks){ const [mx,mf]=monSegs[j]; if(g[mf][mx+1]==='.') set(mf,mx+1,'A'); else if(g[mf][mx]==='.') set(mf,mx,'A'); }
   }
   /* three endings */
   const en=(n*2+1)%3; let W;
@@ -247,7 +248,7 @@ function buildLevel(n,attempt){
   else if(en===1){ W=x+11; for(let i=0;i<3;i++) raise(x+2+i,i+1); for(let i=5;i<=8;i++) raise(x+i,3); set(9,x+2,'G'); set(8,x+3,'G'); set(7,x+5,'G'); set(7,x+7,'D'); }
   else { W=x+12; [3,4].forEach(i=>{ pitAt(x+i); set(9,x+i,'G'); }); set(10,x+7,'G'); set(10,x+8,'G'); set(10,x+9,'D'); }
   for(let c=0;c<W;c++) if(g[11][c]==='.') g[11][c]='#';
-  return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), speed:1+(n-4)*0.012, grid:g.map(r=>r.slice(0,W).join('')) };
+  return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), speed:1+(n-4)*0.012, ufoFire:n>=6?Math.max(1.7,3.6-(n-6)*0.045):0, grid:g.map(r=>r.slice(0,W).join('')) };
 }
 for(let n=4;n<=50;n++) LEVELS.push(genLevel(n));
 Store.data.unlocked=Math.min(Store.data.unlocked,LEVELS.length);
@@ -390,7 +391,7 @@ function updateParts(dt){
 }
 
 /* ============================== GAME STATE ============================== */
-const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,shootT:0,ammo:0,emptyCd:0,hadJet:false};
+const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,shootT:0,ammo:0,emptyCd:0,hadJet:false,safeT:0,fireHeld:false};
 let state='title', lvlIdx=0, score=0, lives=3, levelStartScore=0, hasTrophy=false;
 let W=0,H=0, solidGrid=[], items=[], hazards=[], enemies=[], bullets=[], door=null, startPos={x:2,y:1};
 let levelGroup=null, dieT=0, clearT=0, time=0, doorMsgCd=0, pauseRequested=false;
@@ -406,7 +407,7 @@ function updateHud(){
   hud.lives.textContent=lives;
   hud.trophy.innerHTML=state==='interlude'?'<b class="ok">BONUS TUNNEL</b>':hasTrophy?'TROPHY: <b class="ok">GOT IT - GO TO THE DOOR!</b>':'TROPHY: <b>NOT YET</b>';
   hud.gun.style.display=P.gun?'block':'none';
-  if(P.gun){ const n=P.ammo, pips='●'.repeat(n)+'○'.repeat(Math.max(0,6-n)); hud.gun.innerHTML='<b>AMMO</b> <span style="letter-spacing:2px">'+pips+'</span> '+(n>6?n:'')+' [X]'; }
+  if(P.gun){ const n=P.ammo, pips='●'.repeat(Math.min(6,n))+'○'.repeat(Math.max(0,6-n)); hud.gun.innerHTML='<b>AMMO</b> <span style="letter-spacing:2px">'+pips+'</span>'+(n>6?' +'+(n-6):'')+' [X]'; }
   hud.fuelwrap.style.display=P.fuel>0?'flex':'none';
   hud.fuel.style.width=Math.max(0,Math.min(100,P.fuel/7*100))+'%';
 }
@@ -559,6 +560,21 @@ function disposeGroup(g){
       if(m.map&&!seen.has(m.map)){ seen.add(m.map); m.map.dispose(); } m.dispose(); }
   });
 }
+/* How far a monster may roam from where it was placed: its own section only.
+   Spiders stay on safe floor (no hazards, no gaps, no low tunnels); UFOs stay where the space above and below is open. */
+function patrolRange(rows,r,c,kind){
+  const Wd=rows[0].length, Hd=rows.length, at=(rr,cc)=>rr<0||rr>=Hd||cc<0||cc>=Wd?'#':rows[rr][cc];
+  if(kind==='spider'){
+    const ok=cc=>at(r,cc)!=='#'&&!'^~w'.includes(at(r,cc))&&at(r+1,cc)==='#'&&at(r-1,cc)!=='#'&&at(r-2,cc)!=='#';
+    let a=c,b=c; while(a-1>=c-6&&ok(a-1)) a--; while(b+1<=c+6&&ok(b+1)) b++;
+    return [a,b];
+  }
+  const guard=at(r+1,c)==='T'||at(r+1,c-2)==='T'||at(r+1,c+2)==='T'||at(r+1,c-1)==='T'||at(r+1,c+1)==='T';   /* trophy guard stays close */
+  const reach=guard?2:5, open=cc=>at(r-1,cc)!=='#'&&at(r,cc)!=='#'&&at(r+1,cc)!=='#';
+  let a=c,b=c; while(a-1>=c-reach&&open(a-1)) a--; while(b+1<=c+reach&&open(b+1)) b++;
+  const amp=open(c)?0.9:0.25;
+  return [a,b,amp];
+}
 function loadLevel(n,custom){
   lvlIdx=n; const L=custom||LEVELS[n], rows=L.grid; H=rows.length; W=rows[0].length;
   if(levelGroup){ scene.remove(levelGroup); disposeGroup(levelGroup); }
@@ -566,7 +582,7 @@ function loadLevel(n,custom){
   const th=L.theme;
   scene.background=new THREE.Color(th.bg); scene.fog=new THREE.Fog(th.bg,22,60);
   ambient.color.setHex(th.amb); keyLight.color.setHex(th.key);
-  solidGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; door=null; hasTrophy=false; doorMsgCd=0;
+  clearEnemyShots(); solidGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; door=null; hasTrophy=false; doorMsgCd=0;
   /* tiles */
   const tiles=[];
   for(let r=0;r<H;r++){ solidGrid.push([]); for(let c=0;c<W;c++){ const s=rows[r][c]==='#'; solidGrid[r].push(s); if(s) tiles.push([c,H-1-r]); } }
@@ -603,9 +619,12 @@ function loadLevel(n,custom){
       hazards.push({x0:c+0.05,x1:c+0.95,y0:y0,y1:y0+0.8,m,kind:'water',ph:Math.random()*6}); }
     else if(ch==='D'){ const m=makeDoor(); m.position.set(cx,y0,0); levelGroup.add(m); door={x:cx,y:y0,m,open:false}; }
     else if(ch==='E'){ const m=makeSpider(); m.position.set(cx,y0,0); levelGroup.add(m);
-      enemies.push({kind:'spider',m,x0:cx,y0:y0,x:cx,y:y0,dir:Math.random()<.5?-1:1,sp:1.9*(L.speed||1),w:0.7,h:0.6,alive:true,ph:Math.random()*6}); }
+      const [a,b]=patrolRange(rows,r,c,'spider');
+      enemies.push({kind:'spider',m,x0:cx,y0:y0,x:cx,y:y0,xmin:a+0.4,xmax:b+0.6,dir:Math.random()<.5?-1:1,sp:1.9*(L.speed||1),w:0.7,h:0.6,alive:true,ph:Math.random()*6}); }
     else if(ch==='U'){ const m=makeUfo(); levelGroup.add(m);
-      enemies.push({kind:'ufo',m,x0:cx,y0:y0+0.5,x:cx,y:y0+0.5,dir:Math.random()<.5?-1:1,sp:2.3*(L.speed||1),w:0.85,h:0.4,alive:true,ph:Math.random()*6}); }
+      const [a,b,amp]=patrolRange(rows,r,c,'ufo');
+      enemies.push({kind:'ufo',m,x0:cx,y0:y0+0.5,x:cx,y:y0+0.5,xmin:a+0.5,xmax:b+0.5,amp,dir:Math.random()<.5?-1:1,sp:2.3*(L.speed||1),w:0.85,h:0.4,alive:true,ph:Math.random()*6,
+        fireEvery:L.ufoFire||0, fireT:1.5+Math.random()*1.5, warn:0}); }
   }
   levelStartScore=score;
   resetPlayer(true);
@@ -613,17 +632,18 @@ function loadLevel(n,custom){
 }
 
 function resetPlayer(full){
-  P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false;
+  P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.safeT=1.5; P.fireHeld=false; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false;
   if(full){ P.fuel=0; P.gun=false; P.ammo=0; P.hadJet=false; hero.jet.visible=false; hero.gun.visible=false; hero.flame.visible=hero.flame2.visible=false; }
   hero.root.rotation.set(0,Math.PI/2-0.45,0); hero.yaw=Math.PI/2-0.45;
   camSnap=true;
 }
 function restartLevel(){
   /* Classic-style: keep score, collected gems, trophy, gun and jetpack; only the hero and living monsters reset */
-  bullets.forEach(b=>{levelGroup.remove(b.m);}); bullets=[];
-  enemies.forEach(e=>{ if(e.alive){e.x=e.x0;e.y=e.y0;} }); /* killed monsters stay dead */
+  bullets.forEach(b=>{levelGroup.remove(b.m);}); bullets=[]; clearEnemyShots();
+  enemies.forEach(e=>{ if(e.alive){e.x=e.x0;e.y=e.y0;e.warn=0;e.m.scale.setScalar(1);} }); /* killed monsters stay dead */
   resetPlayer(false);
-  if(P.hadJet){ P.fuel=7; hero.jet.visible=true; }   /* a found jetpack is refuelled on respawn, so a wasted tank can never trap you */
+  if(P.hadJet){ P.fuel=7; hero.jet.visible=true; }
+  if(P.gun) P.ammo=Math.max(P.ammo,6);              /* never stuck without bullets after a death */   /* a found jetpack is refuelled on respawn, so a wasted tank can never trap you */
   hideOverlay(); updateHud(); toast('TRY AGAIN!',1200); enterPlay();
 }
 /* Between levels: the hero walks through a short torch-lit tunnel (in the next level's colours) and picks up bonus gems. */
@@ -699,7 +719,8 @@ function updatePlayer(dt){
   if(P.vy<-22) P.vy=-22;
   const steps=3, sdt=dt/steps;
   for(let i=0;i<steps;i++){ moveX(P.vx*sdt); moveY(P.vy*sdt); }
-  if(input.fire && P.gun && P.fireCd<=0) shoot();
+  if(input.fire && !P.fireHeld && P.gun && P.fireCd<=0){ P.fireHeld=true; shoot(); }
+  if(!input.fire) P.fireHeld=false;
 }
 function shoot(){
   if(P.ammo<=0){
@@ -707,6 +728,7 @@ function shoot(){
     if(P.emptyCd<=0){ toast('OUT OF AMMO!',1000); P.emptyCd=1.2; }
     return;
   }
+  if(solidAt(Math.floor(P.x+P.face*0.7),Math.floor(P.y+0.95))){ P.fireCd=0.3; SFX.no(); return; }   /* muzzle inside a wall */
   P.ammo--; P.fireCd=0.32; P.shootT=0.18; SFX.shoot(); updateHud();
   const m=new THREE.Mesh(new THREE.SphereGeometry(0.075,8,6),new THREE.MeshBasicMaterial({color:0xffd94a}));
   m.scale.x=2.4; m.position.set(P.x+P.face*0.7,P.y+0.95,0); levelGroup.add(m);
@@ -716,8 +738,10 @@ function shoot(){
 }
 function updateBullets(dt){
   for(let i=bullets.length-1;i>=0;i--){
-    const b=bullets[i]; b.x+=b.vx*dt; b.t+=dt; b.m.position.x=b.x;
-    let dead=b.t>1.2 || solidAt(Math.floor(b.x),Math.floor(b.y));
+    const b=bullets[i]; b.t+=dt;
+    const n=Math.max(1,Math.ceil(Math.abs(b.vx*dt)/0.4)); let dead=b.t>0.65;       /* about one screen of range */
+    for(let k=0;k<n&&!dead;k++){ b.x+=b.vx*dt/n; if(solidAt(Math.floor(b.x),Math.floor(b.y))) dead=true; }
+    b.m.position.x=b.x;
     if(!dead) for(const e of enemies){
       if(e.alive && overlap(b.x-0.17,b.y-0.45,b.x+0.17,b.y+0.35,e.x-e.w/2,e.y,e.x+e.w/2,e.y+e.h)){
         e.alive=false; e.m.visible=false; score+=200; SFX.hit(); spawn(e.x,e.y+0.3,e.kind==='ufo'?0x6ef0ff:0xb06aff,14,5); updateHud(); dead=true; break;
@@ -729,17 +753,40 @@ function updateBullets(dt){
 function updateEnemies(dt){
   for(const e of enemies){
     if(!e.alive) continue;
+    e.x+=e.dir*e.sp*dt;
+    if(e.x<e.xmin){ e.x=e.xmin; e.dir=1; } else if(e.x>e.xmax){ e.x=e.xmax; e.dir=-1; }
     if(e.kind==='spider'){
-      e.x+=e.dir*e.sp*dt;
-      const ax=Math.floor(e.x+e.dir*0.45);
-      if(solidAt(ax,Math.floor(e.y+0.3)) || !solidAt(ax,Math.floor(e.y-0.1))){ e.dir*=-1; e.x+=e.dir*e.sp*dt*1.5; }
+      for(const o of enemies) if(o!==e&&o.alive&&o.kind==='spider'&&Math.abs(o.y-e.y)<0.5&&Math.abs(o.x-e.x)<0.75&&Math.sign(o.x-e.x)===e.dir){ e.dir*=-1; break; }
     } else {
-      e.x+=e.dir*e.sp*dt; e.y=e.y0+Math.sin(time*2.2+e.ph)*0.9;
-      if(solidAt(Math.floor(e.x+e.dir*0.5),Math.floor(e.y+0.2))) e.dir*=-1;
+      e.y=e.y0+Math.sin(time*2.2+e.ph)*e.amp;
+      if(e.fireEvery&&P.safeT<=0) ufoFire(e,dt);
     }
     if(overlap(P.x-0.2,P.y+0.1,P.x+0.2,P.y+1.4,e.x-e.w/2+0.08,e.y+0.05,e.x+e.w/2-0.08,e.y+e.h)) { die(); return; }
   }
 }
+/* UFOs drop glowing embers at the hero: a short flash first, then a slow shot aimed where the hero is. */
+let eshots=[];
+function ufoFire(e,dt){
+  const dx=P.x-e.x;
+  if(e.warn>0){ e.warn-=dt; e.m.scale.setScalar(1+0.18*Math.abs(Math.sin(time*30)));
+    if(e.warn<=0){ e.m.scale.setScalar(1);
+      const tx=P.x, ty=P.y+0.75, len=Math.hypot(tx-e.x,ty-e.y)||1, sp=5.2;
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),new THREE.MeshBasicMaterial({color:0xff5a2a}));
+      m.position.set(e.x,e.y,0.1); levelGroup.add(m);
+      eshots.push({m,x:e.x,y:e.y,vx:(tx-e.x)/len*sp,vy:(ty-e.y)/len*sp,t:0}); SFX.hit(); }
+    return; }
+  e.fireT-=dt;
+  if(e.fireT<=0&&Math.abs(dx)<9&&e.y>P.y+1){ e.warn=0.45; e.fireT=e.fireEvery*(0.8+Math.random()*0.4); spawn(e.x,e.y,0xff7a3a,5,1.5); }
+}
+function updateEnemyShots(dt){
+  for(let i=eshots.length-1;i>=0;i--){
+    const b=eshots[i]; b.x+=b.vx*dt; b.y+=b.vy*dt; b.t+=dt; b.m.position.set(b.x,b.y,0.1);
+    let dead=b.t>3||solidAt(Math.floor(b.x),Math.floor(b.y));
+    if(!dead&&state==='play'&&overlap(P.x-0.22,P.y+0.1,P.x+0.22,P.y+1.4,b.x-0.14,b.y-0.14,b.x+0.14,b.y+0.14)){ dead=true; die(); }
+    if(dead){ spawn(b.x,b.y,0xff5a2a,5,2); levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); eshots.splice(i,1); }
+  }
+}
+function clearEnemyShots(){ eshots.forEach(b=>{ levelGroup&&levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }); eshots=[]; }
 function checkItems(){
   for(const it of items){
     if(it.taken) continue;
@@ -747,7 +794,7 @@ function checkItems(){
       it.taken=true; it.m.visible=false; score+=(it.ch==='J'&&P.hadJet)?0:it.pts;
       if(it.ch==='T'){ hasTrophy=true; SFX.trophy(); spawn(it.x,it.y+0.3,0xffd23f,30,7); toast('TROPHY!<br>NOW GO TO THE DOOR',2400); if(door){ door.open=true; door.m.userData.light.intensity=1.4; door.m.userData.panel.material.color.setHex(0x2fe06a); door.m.userData.panel.material.emissive.setHex(0x14803a);} }
       else if(it.ch==='J'){ P.fuel=7; P.hadJet=true; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
-      else if(it.ch==='P'){ P.gun=true; P.ammo=Math.max(P.ammo,6); hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('REVOLVER!<br>6 BULLETS - PRESS X TO SHOOT',2400); }
+      else if(it.ch==='P'){ P.gun=true; P.ammo=Math.min(12,P.ammo+6); hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('REVOLVER!<br>6 BULLETS - PRESS X TO SHOOT',2400); }
       else if(it.ch==='A'){ P.ammo=Math.min(12,P.ammo+6); SFX.power(); spawn(it.x,it.y,0xd9a521,12,4); toast(P.gun?'+6 BULLETS':'AMMO FOUND - NEED A REVOLVER',1400); }
       else if(it.ch==='O'){ SFX.ring(); spawn(it.x,it.y,0xffd23f,12,4); }
       else { SFX.gem(); spawn(it.x,it.y,it.ch==='R'?0xff4466:0x55c0ff,8,3.5); }
@@ -760,15 +807,15 @@ function checkHazards(){
     if(overlap(P.x-0.2,P.y+0.05,P.x+0.2,P.y+1.4,h.x0,h.y0,h.x1,h.y1)){ die(); return; }
   }
 }
-function checkDoor(){
+function checkDoor(dt){
   if(!door) return;
-  if(overlap(P.x-0.2,P.y,P.x+0.2,P.y+1.4,door.x-0.4,door.y,door.x+0.4,door.y+1.8)){
+  if(P.onGround&&overlap(P.x-0.2,P.y,P.x+0.2,P.y+1.4,door.x-0.4,door.y,door.x+0.4,door.y+1.8)){
     if(hasTrophy){
       state='clear'; clearT=0; score+=1000; recordProgress(true); SFX.win(); updateHud(); spawn(door.x,door.y+1,0x6dff8a,30,7);
       toast('LEVEL COMPLETE!<br>+1000',2400);
     } else if(doorMsgCd<=0){ toast('YOU NEED THE TROPHY FIRST!',1500); SFX.no(); doorMsgCd=2; }
   }
-  doorMsgCd-=1/60;
+  doorMsgCd-=dt||1/60;
 }
 
 /* ============================== ANIMATION / RENDER ============================== */
@@ -844,8 +891,8 @@ function frame(now){
   if(playing!==padShown){ padShown=playing; document.body.classList.toggle('playing',playing); if(!playing){ padFingers.clear(); padSync(); } }
   let dt=(now-last)/1000; last=now; if(dt>0.05) dt=0.05; if(dt<=0) dt=0.001;
   if(state==='play'){
-    updatePlayer(dt); updateEnemies(dt); if(state==='play'){ updateBullets(dt); checkItems(); checkHazards(); }
-    if(state==='play') checkDoor();
+    P.safeT-=dt; updatePlayer(dt); updateEnemies(dt); if(state==='play'){ updateBullets(dt); updateEnemyShots(dt); checkItems(); checkHazards(); }
+    if(state==='play') checkDoor(dt);
     if(P.y<-3&&state==='play') die();
   } else if(state==='dying'){
     dieT+=dt; P.vy-=GRAV*dt; P.y+=P.vy*dt; updateBullets(dt);
