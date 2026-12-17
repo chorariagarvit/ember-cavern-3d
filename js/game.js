@@ -100,112 +100,154 @@ function genTheme(n){
   return { brick:'#'+C(h,0.5,0.42).getHexString(), mortar:'#'+C(h,0.55,0.15).getHexString(), bg:C(h+0.02,0.5,0.06).getHex(),
            back:C(h,0.25,0.4).getHex(), amb:C(h,0.3,0.68).getHex(), key:C(h+0.05,0.6,0.85).getHex() };
 }
-function genLevel(n){            /* n = 4..50 (1-based) */
-  const R=mulberry(n*7919+13), ri=(a,b)=>a+Math.floor(R()*(b-a+1));
-  const d=n-4, H=12, MAXW=300;
+/* A level must be beatable: walk/jump from the Start to the Trophy (a jetpack may be needed) and on to the Door.
+   Conservative jump model in tiles: up 2 -> 3 across, up 1 or level -> 4 across, falling further -> a little more. */
+function levelSolvable(g){
+  const H=g.length, W=g[0].length, id=(c,r)=>r*W+c;
+  const solid=(c,r)=>c<0||c>=W||r<0||r>=H||g[r][c]==='#';
+  const ok=(c,r)=>c>=0&&c<W&&r>=1&&r<H-1&&!solid(c,r)&&!solid(c,r-1)&&solid(c,r+1)&&!'^~w'.includes(g[r][c]);
+  const stand=[]; for(let r=1;r<H-1;r++) for(let c=0;c<W;c++) if(ok(c,r)) stand.push([c,r]);
+  const maxDx=dy=>dy>=2?3:dy>=0?4:Math.min(7,4-dy);
+  const reach=(from,jet)=>{ const seen=new Set([id(...from)]), q=[from];
+    while(q.length){ const [c,r]=q.shift();
+      for(const [c2,r2] of stand){ const dy=r-r2; if(dy>(jet?9:2)||Math.abs(c2-c)>(jet?9:maxDx(dy))||seen.has(id(c2,r2))) continue; seen.add(id(c2,r2)); q.push([c2,r2]); } }
+    return seen; };
+  const find=ch=>{ for(let r=0;r<H;r++){ const c=g[r].indexOf(ch); if(c>=0) return [c,r]; } return null; };
+  const near=(set,[c,r])=>{ for(let dr=0;dr<=3;dr++) for(let dc=-1;dc<=1;dc++) if(set.has(id(c+dc,r+dr))) return true; return false; };
+  const S=find('S'), T=find('T'), D=find('D'); if(!S||!T||!D) return false;
+  const fromS=reach(S); let afterT=near(fromS,T)?fromS:null;
+  if(!afterT) for(let r=0;r<H&&!afterT;r++) for(let c=0;c<W&&!afterT;c++) if(g[r][c]==='J'&&near(fromS,[c,r]))
+    for(let dr=0;dr<=3&&!afterT;dr++) if(ok(c,r+dr)){ const js=reach([c,r+dr],true); if(near(js,T)) afterT=js; }
+  return !!afterT && near(afterT,D);
+}
+function genLevel(n){            /* n = 4..50 (1-based); tries new seeds until the level is beatable */
+  for(let k=0;k<60;k++){ const L=buildLevel(n,k); if(levelSolvable(L.grid)) return L; }
+  return buildLevel(n,0);
+}
+/* Biomes: each level mixes its own set of sections, so levels play differently and not only look different. */
+const BIOMES=[
+  ['flat','up','down','pit','pit','stones','enemy','hazstrip','ufo'],          /* hills */
+  ['stones','stones','pit','hazstrip','hazstrip','bridge','enemy','up','down'], /* lava fields */
+  ['tunnel','tunnel','ufo','enemy','up','down','pit','pillars','hazstrip'],     /* hollows */
+  ['pillars','pillars','up','down','bridge','pit','ufo','stones']               /* drop-offs */
+];
+function buildLevel(n,attempt){
+  const R=mulberry(n*7919+13+attempt*104729), ri=(a,b)=>a+Math.floor(R()*(b-a+1)), pick=a=>a[ri(0,a.length-1)];
+  const H=12, MAXW=360;
   const g=[]; for(let r=0;r<H;r++) g.push(Array(MAXW).fill('.'));
   const set=(r,c,ch)=>{ if(r>=0&&r<H&&c>=0&&c<MAXW) g[r][c]=ch; };
+  const ground=(c,top)=>{ for(let r=top+1;r<H;r++) set(r,c,'#'); };   /* solid column under standing row `top` */
+  const pitAt=c=>set(11,c,pit);
+  const tier=n<=10?1:n<=20?2:n<=35?3:4;           /* 4-10 tough, 11-20 harder, 21-35 hard, 36-50 expert */
   const pit=n%2?'^':'~';
-  const segCount=Math.min(15,6+Math.floor(d/4));
-  const kinds=['pit','wall','hazard','plat','enemy'];
-  if(n>=6) kinds.push('ufo');
-  if(n>=8) kinds.push('gap');
-  const plan=[]; for(let i=0;i<segCount;i++) plan.push(kinds[ri(0,kinds.length-1)]);
-  /* the trophy section: deep in the level, and harder the further you get */
-  const tk = n<10 ? 'tower' : (n>=20 && n%2===1) ? 'vault' : 'island';
-  plan[n>=8 ? ri(Math.floor(segCount*0.5),segCount-1) : ri(1,segCount-2)]='tower';
-  if(n>=20){ const ti=plan.indexOf('tower'); let j=ri(0,segCount-1); if(j===ti) j=(j+1)%segCount; plan[j]='tower2'; }
-  /* the revolver is handed out at the start, so every level must have something to shoot */
-  for(let i=0;i<2;i++) if(plan[i]==='enemy'||plan[i]==='ufo') plan[i]=i?'pit':'plat';   /* nothing hostile in the first two sections */
-  if(!plan.some(k=>k==='enemy'||k==='ufo')){ let j=ri(2,segCount-1); while(plan[j]==='tower'||plan[j]==='tower2'){ j++; if(j>=segCount) j=2; } plan[j]='enemy'; }
-  /* the revolver and jetpack lie somewhere in the cave: the revolver always before the first monster */
-  const jet=(n%5===0||R()<0.25);                             /* about 1 level in 3 hides a jetpack */
-  const firstMon=plan.findIndex(k=>k==='enemy'||k==='ufo');
-  const gi=ri(1,firstMon-1);                                 /* never in the first section, never after a monster */
+  const biome=BIOMES[(n+1)%4];
+  const segCount=8+Math.floor(tier*1.5)+ri(0,2);
+  /* the trophy section */
+  const tk = n<=5 ? 'tower' : (n>=9 && n%3===0) ? 'vault' : (n%3===1 ? 'island' : 'tower');
+  const plan=[]; for(let i=0;i<segCount;i++) plan.push(pick(biome));
+  plan[ri(Math.floor(segCount*0.55),segCount-1)]='tower';
+  if(n>=20){ const ti=plan.indexOf('tower'); let j=ri(2,segCount-1); if(j===ti) j=(j+1)%segCount; if(j<2) j=2; if(j!==ti) plan[j]='tower2'; }
+  const hostile=k=>k==='enemy'||k==='ufo'||k==='bridge';
+  for(let i=0;i<2;i++) if(hostile(plan[i])) plan[i]=i?'pit':'flat';             /* a calm first two sections */
+  if(!plan.some(hostile)){ let j=ri(2,segCount-1); while(plan[j]==='tower'||plan[j]==='tower2'){ j++; if(j>=segCount) j=2; } plan[j]='enemy'; }
+  const firstMon=plan.findIndex(hostile);
+  const gi=ri(1,Math.max(1,firstMon-1));                      /* the revolver lies before the first monster */
+  const jet=tk!=='vault' && (n%5===0 || R()<0.3);             /* at most ONE jetpack per level */
   let ji=-1; if(jet){ ji=ri(1,segCount-1); if(ji===gi) ji=gi+1<segCount?gi+1:1; }
-  /* seven different openers so levels do not all start the same way; cycles with the level number */
+  /* seven openers, all on the ground row */
   const raise=(c,h)=>{ for(let k=0;k<h;k++) set(10-k,c,'#'); };
   const op=(n-4)%7; let x;
-  if(op===0){                                   /* flat start */
-    set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); x=7; }
-  else if(op===1){                              /* raised ledge: drop down to the cave floor */
-    for(let c=0;c<=5;c++) raise(c,2);
-    set(8,2,'S'); set(8,3,'G'); set(8,4,'G'); set(8,5,'G'); x=8; }
-  else if(op===2){                              /* staircase down */
-    [3,3,2,2,1,1].forEach((h,c)=>raise(c,h));
-    set(7,1,'S'); set(8,2,'G'); set(8,3,'G'); set(9,4,'G'); set(9,5,'G'); x=8; }
-  else if(op===3){                              /* roofed tunnel */
-    const tl=ri(8,11); for(let c=0;c<=tl;c++){ set(5,c,'#'); set(6,c,'#'); }
-    set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); set(10,tl-1,'G'); x=tl+3; }
-  else if(op===4){                              /* pit straight away */
-    set(10,2,'S'); set(10,3,'G'); set(10,4,'G');
-    [6,7].forEach(c=>{ set(11,c,pit); set(9,c,'G'); }); x=9; }
-  else if(op===5){                              /* hill to climb over */
-    [1,2,3,3,3,2,1].forEach((h,i)=>raise(5+i,h));
-    set(10,2,'S'); set(10,3,'G'); set(10,4,'G'); set(7,7,'G'); set(7,8,'G'); set(7,9,'G'); x=13; }
-  else {                                        /* rock overhang above the start */
-    for(let c=0;c<=7;c++) set(6,c,'#');
-    set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); x=10; }
-  const monSegs=[];                 /* x of every monster section, used to place ammo boxes afterwards */
+  if(op===0){ set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); x=7; }
+  else if(op===1){ for(let c=0;c<=5;c++) raise(c,2); set(8,2,'S'); set(8,3,'G'); set(8,4,'G'); set(8,5,'G'); x=8; }
+  else if(op===2){ [3,3,2,2,1,1].forEach((h,c)=>raise(c,h)); set(7,1,'S'); set(8,2,'G'); set(8,3,'G'); set(9,4,'G'); set(9,5,'G'); x=8; }
+  else if(op===3){ const tl=ri(8,11); for(let c=0;c<=tl;c++){ set(5,c,'#'); set(6,c,'#'); } set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); set(10,tl-1,'G'); x=tl+3; }
+  else if(op===4){ set(10,2,'S'); set(10,3,'G'); set(10,4,'G'); [6,7].forEach(c=>{ pitAt(c); set(9,c,'G'); }); x=9; }
+  else if(op===5){ [1,2,3,3,3,2,1].forEach((h,i)=>raise(5+i,h)); set(10,2,'S'); set(10,3,'G'); set(10,4,'G'); set(7,7,'G'); set(7,8,'G'); set(7,9,'G'); x=13; }
+  else { for(let c=0;c<=7;c++) set(6,c,'#'); set(10,2,'S'); set(10,4,'G'); set(10,5,'G'); x=10; }
+  let fl=10;                                     /* the row the hero stands on; 10 = cave floor, 6 = highest */
+  const monSegs=[];
   for(let si=0;si<plan.length;si++){
-    const kind=plan[si]; let len=8;
-    if(kind==='pit'){ const w=ri(1,d<10?2:3); len=6+w;
-      for(let i=0;i<w;i++){ set(11,x+3+i,pit); set(9,x+3+i,'G'); } }
-    else if(kind==='wall'){ len=8;
-      set(10,x+2,'#'); set(10,x+3,'#'); set(9,x+3,'#'); set(10,x+4,'#'); set(8,x+3,R()<.5?'R':'O'); }
-    else if(kind==='hazard'){ len=7; const w=ri(1,2), hc=R()<.5?'^':'w';
-      for(let i=0;i<w;i++){ set(10,x+3+i,hc); set(9,x+3+i,'G'); } }
-    else if(kind==='plat'){ len=9; const w=ri(3,5);
-      for(let i=0;i<w;i++){ set(9,x+2+i,'#'); set(8,x+2+i,i%2?'G':'R'); } }
-    else if(kind==='enemy'){ len=ri(10,13); monSegs.push(x);
-      set(10,x+Math.floor(len/2),'E'); if(d>=15&&len>=12) set(10,x+Math.floor(len/2)+3,'E');
-      set(10,x+2,'G'); set(10,x+len-3,'G'); set(9,x+Math.floor(len/2),'G'); }
-    else if(kind==='ufo'){ len=9; monSegs.push(x);
-      set(5,x+4,'U'); for(let i=0;i<4;i++) set(10,x+2+i,'G'); }
-    else if(kind==='gap'){ len=14;
-      for(let i=0;i<6;i++) set(11,x+3+i,pit);
-      for(let i=0;i<3;i++){ set(9,x+5+i,'#'); set(8,x+5+i,i===1?'O':'R'); } }
+    let kind=plan[si];
+    if((kind==='tower'||kind==='tower2')&&fl!==10){ ground(x,fl); ground(x+1,fl); x+=2; fl=10; }   /* drop back to the floor */
+    if(kind==='up'&&fl<=7) kind='down';
+    if(kind==='down'&&fl>=10) kind='up';
+    if((kind==='tunnel')&&fl<6) kind='flat';
+    const sx=x, sfl=fl;
+    const lead=()=>{ ground(x,fl); ground(x+1,fl); x+=2; };   /* every section starts with 2 safe tiles */
+    if(kind!=='tower'&&kind!=='tower2') lead();
+    if(kind==='flat'){ const l=ri(3,5); for(let i=0;i<l;i++){ ground(x+i,fl); if(i%2) set(fl,x+i,'G'); } x+=l; }
+    else if(kind==='up'){ const dh=Math.min(fl-6,ri(1,2)); fl-=dh; for(let i=0;i<3;i++) ground(x+i,fl); set(fl,x+1,'R'); x+=3; }
+    else if(kind==='down'){ const dh=Math.min(10-fl,ri(1,3)); fl+=dh; for(let i=0;i<3;i++) ground(x+i,fl); set(fl,x+2,'G'); x+=3; }
+    else if(kind==='pit'){
+      const rise=fl>7&&R()<0.3?1:0, w=rise?2:ri(2,tier>=2?3:2+(R()<0.5?1:0));
+      for(let i=0;i<w;i++){ pitAt(x+i); set(fl-2,x+i,'G'); } x+=w; fl-=rise; }
+    else if(kind==='stones'){
+      const k=ri(2,2+tier); let h=fl;
+      for(let j=0;j<k;j++){ const gw=(tier>=2&&R()<0.6)||R()<0.35?2:1; for(let i=0;i<gw;i++) pitAt(x+i); x+=gw;
+        h=Math.max(6,Math.min(10,h+pick([0,0,-1,1]))); ground(x,h); set(h,x,'G'); x++; }
+      const gw=ri(1,2); for(let i=0;i<gw;i++) pitAt(x+i); x+=gw; fl=h; }
+    else if(kind==='hazstrip'){
+      const hc=R()<0.5?'^':'w', w1=ri(1,tier>=2?3:2);
+      for(let i=0;i<w1;i++){ ground(x+i,fl); set(fl,x+i,hc); set(fl-3,x+i,'G'); } x+=w1;
+      if(tier>=2&&R()<0.6){ ground(x,fl); x++; const w2=ri(1,2); for(let i=0;i<w2;i++){ ground(x+i,fl); set(fl,x+i,hc); } x+=w2; } }
+    else if(kind==='bridge'){
+      for(let i=0;i<2;i++) pitAt(x+i); x+=2;
+      const bw=ri(5,7); for(let i=0;i<bw;i++){ set(fl+1,x+i,'#'); pitAt(x+i); }
+      if(tier>=2||R()<0.5){ set(fl,x+Math.floor(bw/2),'E'); monSegs.push([sx,sfl]); } else set(fl,x+Math.floor(bw/2),'R');
+      x+=bw; for(let i=0;i<2;i++) pitAt(x+i); x+=2; }
+    else if(kind==='enemy'){
+      const l=ri(9,12), cnt=1+(tier>=2?1:0)+(tier>=4?1:0); monSegs.push([sx,sfl]);
+      for(let i=0;i<l;i++) ground(x+i,fl);
+      for(let j=0;j<cnt;j++) set(fl,x+3+j*3,'E');
+      set(fl-2,x+2,'G'); set(fl-2,x+l-2,'G'); x+=l; }
+    else if(kind==='ufo'){
+      const l=10; monSegs.push([sx,sfl]); for(let i=0;i<l;i++) ground(x+i,fl);
+      set(Math.max(1,fl-5),x+4,'U'); if(tier>=3) set(Math.max(1,fl-4),x+8,'U');
+      if(tier>=2){ set(fl,x+6,R()<0.5?'^':'w'); }
+      set(fl,x+2,'G'); set(fl,x+3,'G'); x+=l; }
+    else if(kind==='tunnel'){
+      const l=ri(6,9); for(let i=0;i<l;i++){ ground(x+i,fl); set(fl-2,x+i,'#'); if(fl-3>=0) set(fl-3,x+i,'#'); if(i%2) set(fl,x+i,'G'); } x+=l; }
+    else if(kind==='pillars'){
+      const k=ri(2,3+Math.floor(tier/2)); let h=fl;
+      for(let j=0;j<k;j++){ const gw=R()<0.5?1:2; for(let i=0;i<gw;i++) pitAt(x+i); x+=gw;
+        h=Math.max(6,Math.min(10,h+pick([-2,-1,1,2]))); ground(x,h); ground(x+1,h); set(h,x+1,j%2?'R':'G'); x+=2; }
+      const gw=ri(1,2); for(let i=0;i<gw;i++) pitAt(x+i); x+=gw; fl=h; }
     else if(kind==='tower' && tk==='island'){
-      /* small floating platforms over a hazard pit; the trophy is on the last one */
-      const k=n<20?3:(n<35?4:5), s0=x+3; const rowsA=[9];
-      for(let j=1;j<k;j++){ const r=rowsA[j-1], opts=[r-2,r,r+2].filter(v=>v>=5&&v<=9); rowsA.push(opts[ri(0,opts.length-1)]); }
+      const k=tier===1?3:tier<=3?4:5, s0=x+3; const rowsA=[9];
+      for(let j=1;j<k;j++){ const r=rowsA[j-1], opts=[r-2,r,r+2].filter(v=>v>=5&&v<=9); rowsA.push(pick(opts)); }
       for(let j=0;j<k;j++){ set(rowsA[j],s0+4*j,'#'); set(rowsA[j],s0+4*j+1,'#'); if(j<k-1) set(rowsA[j]-1,s0+4*j,j%2?'G':'R'); }
-      const L0=s0+4*(k-1);
-      for(let c=x+2;c<=L0+2;c++) set(11,c,pit);
-      set(rowsA[k-1]-1,L0,'T');
-      len=L0-x+6; }
+      const L0=s0+4*(k-1); for(let c=x+2;c<=L0+2;c++) pitAt(c);
+      for(let c=x;c<x+2;c++) ground(c,10); ground(L0+3,10); ground(L0+4,10); ground(L0+5,10);
+      set(rowsA[k-1]-1,L0,'T'); x=L0+6; }
     else if(kind==='tower' && tk==='vault'){
-      /* a high platform that only the jetpack can reach; a jetpack waits at each end of the section */
-      len=14; const v=x+4;
+      /* a high platform only the jetpack reaches; the level's single jetpack waits just before it */
+      const v=x+4; for(let i=0;i<14;i++) ground(x+i,10);
       for(let i=0;i<5;i++) set(3,v+i,'#');
-      set(2,v+2,'T'); set(2,v,'R'); set(2,v+4,'R');
-      set(10,x+1,'J'); set(10,x+len-2,'J');
-      if(n>=35) set(1,v+2,'U'); }
-    else if(kind==='tower'||kind==='tower2'){
-      const k=d>=8?4:3, rows=[9,7,5,3], s=x+2; len=4*k+4;
-      for(let j=0;j<k;j++){ for(let i=0;i<3;i++){ set(rows[j],s+4*j+i,'#'); if(!(kind==='tower'&&j===k-1&&i===1)) set(rows[j]-1,s+4*j+i,j%2?'G':'R'); } }
-      if(kind==='tower') set(rows[k-1]-1,s+4*(k-1)+1,'T'); else set(rows[k-1]-1,s+4*(k-1)+1,'O'); }
-    if(si===gi && g[10][x]==='.') set(10,x,'P');
-    if(si===ji){ const jc=g[10][x+1]==='.'?x+1:(g[10][x]==='.'?x:-1); if(jc>=0) set(10,jc,'J'); }
-    x+=len;
+      set(2,v+2,'T'); set(2,v,'R'); set(2,v+4,'R'); set(10,x+1,'J');
+      if(n>=35) set(1,v+2,'U');
+      x+=14; }
+    else { /* staircase of ledges: the trophy on top, or a decoy ring on the second one */
+      const k=tier>=2?4:3, rows=[9,7,5,3], st=x+2; for(let i=0;i<4*k+4;i++) ground(x+i,10);
+      for(let j=0;j<k;j++) for(let i=0;i<3;i++){ set(rows[j],st+4*j+i,'#'); if(!(kind==='tower'&&j===k-1&&i===1)) set(rows[j]-1,st+4*j+i,j%2?'G':'R'); }
+      set(rows[k-1]-1,st+4*(k-1)+1,kind==='tower'?'T':'O'); x+=4*k+4; }
+    if(si===gi && g[sfl][sx]==='.') set(sfl,sx,'P');
+    if(si===ji){ const jc=g[sfl][sx+1]==='.'?sx+1:(g[sfl][sx]==='.'?sx:-1); if(jc>=0) set(sfl,jc,'J'); }
   }
-  if(!g.some(r=>r.includes('T'))){ /* safety: no tower got the trophy */ set(10,x-4,'T'); }
-  /* 6 bullets cover 1-2 monsters; ammo boxes only appear in levels with 3 or more (1 box for 3-4 monsters, 2 for 5+) */
+  if(fl!==10){ ground(x,fl); ground(x+1,fl); x+=2; fl=10; }
+  if(!g.some(r=>r.includes('T'))) set(10,x-4,'T');
+  /* ammo: 6 bullets cover 1-2 monsters; 1 box for 3-4 monsters, 2 for 5+ */
   const monCount=g.reduce((t,row)=>t+row.filter(ch=>ch==='E'||ch==='U').length,0);
   if(monCount>=3){
     const boxes=monCount>=5?2:1;
-    for(let b=0;b<boxes&&monSegs.length;b++){ const idx=Math.min(monSegs.length-1,b===0?(monSegs.length>1?1:0):monSegs.length-1); const bx=monSegs[idx]+1; if(g[10][bx]==='.') set(10,bx,'A'); }
+    for(let b=0;b<boxes&&monSegs.length;b++){ const [mx,mf]=monSegs[Math.min(monSegs.length-1,b===0?(monSegs.length>1?1:0):monSegs.length-1)]; if(g[mf][mx+1]==='.') set(mf,mx+1,'A'); else if(g[mf][mx]==='.') set(mf,mx,'A'); }
   }
-  /* three different endings */
+  /* three endings */
   const en=(n*2+1)%3; let W;
-  if(en===0){ W=x+7; set(10,W-3,'D'); set(10,W-5,'G'); set(10,W-6,'G'); }                 /* flat run to the door */
-  else if(en===1){                                                                         /* climb steps to a door on a plateau */
-    W=x+11; for(let i=0;i<3;i++) raise(x+2+i,i+1); for(let i=5;i<=8;i++) raise(x+i,3);
-    set(9,x+2,'G'); set(8,x+3,'G'); set(7,x+5,'G'); set(7,x+7,'D'); }
-  else {                                                                                   /* moat before the door */
-    W=x+12; [3,4].forEach(i=>{ set(11,x+i,pit); set(9,x+i,'G'); }); set(10,x+7,'G'); set(10,x+8,'G'); set(10,x+9,'D'); }
+  if(en===0){ W=x+7; set(10,W-3,'D'); set(10,W-5,'G'); set(10,W-6,'G'); }
+  else if(en===1){ W=x+11; for(let i=0;i<3;i++) raise(x+2+i,i+1); for(let i=5;i<=8;i++) raise(x+i,3); set(9,x+2,'G'); set(8,x+3,'G'); set(7,x+5,'G'); set(7,x+7,'D'); }
+  else { W=x+12; [3,4].forEach(i=>{ pitAt(x+i); set(9,x+i,'G'); }); set(10,x+7,'G'); set(10,x+8,'G'); set(10,x+9,'D'); }
   for(let c=0;c<W;c++) if(g[11][c]==='.') g[11][c]='#';
-  return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), grid:g.map(r=>r.slice(0,W).join('')) };
+  return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), speed:1+(n-4)*0.012, grid:g.map(r=>r.slice(0,W).join('')) };
 }
 for(let n=4;n<=50;n++) LEVELS.push(genLevel(n));
 Store.data.unlocked=Math.min(Store.data.unlocked,LEVELS.length);
@@ -560,9 +602,9 @@ function loadLevel(n,custom){
       hazards.push({x0:c+0.05,x1:c+0.95,y0:y0,y1:y0+0.8,m,kind:'water',ph:Math.random()*6}); }
     else if(ch==='D'){ const m=makeDoor(); m.position.set(cx,y0,0); levelGroup.add(m); door={x:cx,y:y0,m,open:false}; }
     else if(ch==='E'){ const m=makeSpider(); m.position.set(cx,y0,0); levelGroup.add(m);
-      enemies.push({kind:'spider',m,x0:cx,y0:y0,x:cx,y:y0,dir:Math.random()<.5?-1:1,sp:1.9,w:0.7,h:0.6,alive:true,ph:Math.random()*6}); }
+      enemies.push({kind:'spider',m,x0:cx,y0:y0,x:cx,y:y0,dir:Math.random()<.5?-1:1,sp:1.9*(L.speed||1),w:0.7,h:0.6,alive:true,ph:Math.random()*6}); }
     else if(ch==='U'){ const m=makeUfo(); levelGroup.add(m);
-      enemies.push({kind:'ufo',m,x0:cx,y0:y0+0.5,x:cx,y:y0+0.5,dir:Math.random()<.5?-1:1,sp:2.3,w:0.85,h:0.4,alive:true,ph:Math.random()*6}); }
+      enemies.push({kind:'ufo',m,x0:cx,y0:y0+0.5,x:cx,y:y0+0.5,dir:Math.random()<.5?-1:1,sp:2.3*(L.speed||1),w:0.85,h:0.4,alive:true,ph:Math.random()*6}); }
   }
   levelStartScore=score;
   resetPlayer(true);
@@ -583,9 +625,33 @@ function restartLevel(){
   if(P.hadJet){ P.fuel=7; hero.jet.visible=true; }   /* a found jetpack is refuelled on respawn, so a wasted tank can never trap you */
   hideOverlay(); updateHud(); toast('TRY AGAIN!',1200); enterPlay();
 }
+/* Between levels: the hero walks through a short torch-lit tunnel (in the next level's colours) and picks up bonus gems. */
+const INTER_GRID=(()=>{ const W=34, rows=[];
+  for(let r=0;r<12;r++){ let row='';
+    for(let c=0;c<W;c++) row+= r<=4||r===11 ? '#' : (r===10&&c===2 ? 'S' : (r===10&&c>=7&&c<=25&&c%3===1 ? 'G' : (r===8&&c===16 ? 'O' : '.')));
+    rows.push(row); }
+  return rows; })();
+let interNext=-1, interT=0, interJumped=false;
+function startInterlude(next){
+  interNext=next; interT=0; interJumped=false;
+  loadLevel(lvlIdx,{name:'',theme:LEVELS[next].theme,grid:INTER_GRID});
+  state='interlude';
+  toast('LEVEL '+(next)+' CLEAR!<br>NEXT: LEVEL '+(next+1)+' - '+LEVELS[next].name,3000);
+}
+function updateInterlude(dt){
+  interT+=dt;
+  input.left=input.fire=false; input.right=true;
+  if(!interJumped&&P.x>13.2){ interJumped=true; P.jbuf=0.12; }      /* a hop for the ring */
+  updatePlayer(dt); checkItems();
+  if(interT>3.4||P.x>INTER_GRID[0].length-3) endInterlude();
+}
+function endInterlude(){
+  input.right=false; const next=interNext; interNext=-1;
+  loadLevel(next); enterPlay(); toast('LEVEL '+(next+1)+'<br>'+LEVELS[next].name,2200);
+}
 /* back to play after an animation; a pause asked for during the animation happens now */
 function enterPlay(){ state='play'; if(pauseRequested){ pauseRequested=false; pauseGame(); } }
-function requestPause(){ if(state==='play') pauseGame(); else if(state==='dying'||state==='clear'){ pauseRequested=true; toast('PAUSING...',900); } }
+function requestPause(){ if(state==='play') pauseGame(); else if(state==='dying'||state==='clear'||state==='interlude'){ pauseRequested=true; toast('PAUSING...',900); } }
 
 function startGame(n){
   n=n||0; initAudio(); customMode=false; pauseRequested=false; score=0; lives=3; loadLevel(n); state='play'; hideOverlay(); toast('LEVEL '+(n+1)+'<br>'+LEVELS[n].name,2200);
@@ -773,7 +839,7 @@ function updateCamera(dt){
 let last=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
-  const playing=state==='play'||state==='dying'||state==='clear';
+  const playing=state==='play'||state==='dying'||state==='clear'||state==='interlude';
   if(playing!==padShown){ padShown=playing; document.body.classList.toggle('playing',playing); if(!playing){ padFingers.clear(); padSync(); } }
   let dt=(now-last)/1000; last=now; if(dt>0.05) dt=0.05; if(dt<=0) dt=0.001;
   if(state==='play'){
@@ -787,11 +853,13 @@ function frame(now){
       else if(customMode){ openEditor(); toast('OUT OF LIVES<br>BACK IN THE EDITOR',2200); }
       else { state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY'); }
     }
+  } else if(state==='interlude'){
+    updateInterlude(dt);
   } else if(state==='clear'){
     clearT+=dt;
-    if(clearT>2.4){
+    if(clearT>1.8){
       if(customMode){ openEditor(); toast('LEVEL COMPLETE! SCORE '+score+'<br>BACK IN THE EDITOR',2600); }
-      else if(lvlIdx+1<LEVELS.length){ loadLevel(lvlIdx+1); enterPlay(); toast('LEVEL '+(lvlIdx+1)+'<br>'+LEVELS[lvlIdx].name,2200); }
+      else if(lvlIdx+1<LEVELS.length) startInterlude(lvlIdx+1);
       else { state='won'; pauseRequested=false; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!',TAP()+' TO PLAY AGAIN'); }
     }
   }
@@ -815,6 +883,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyC'&&(state==='title'||state==='over'||state==='won')){ playCustom(true); return; }
   if(e.code==='KeyM'){ muted=!muted; Store.data.muted=muted; Store.save(); toast(muted?'SOUND OFF':'SOUND ON',900); return; }
   if((e.code==='Enter'||e.code==='Space')&&(state==='title'||state==='over'||state==='won')){ startGame(); return; }
+  if(state==='interlude'&&(e.code==='Enter'||e.code==='Space')){ endInterlude(); return; }   /* skip the walk */
   const k=KEYMAP[e.code]; if(!k) return;
   if(state!=='play'&&state!=='dying'&&state!=='clear') return;
   if(k==='jump'&&!input.jump&&state==='play') P.jbuf=0.12;
@@ -844,6 +913,7 @@ for(const id in PAD){
   const b=$(id);
   b.addEventListener('pointerdown',e=>{ e.preventDefault(); initAudio();
     try{ b.releasePointerCapture(e.pointerId); }catch(_){}      /* let the finger move to other buttons */
+    if(state==='interlude'){ endInterlude(); return; }
     padFingers.set(e.pointerId,PAD[id]); padSync(); });
 }
 window.addEventListener('pointermove',e=>{
