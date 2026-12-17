@@ -110,7 +110,10 @@ function levelSolvable(g){
   const maxDx=dy=>dy>=2?3:dy>=0?4:Math.min(7,4-dy);
   const reach=(from,jet)=>{ const seen=new Set([id(...from)]), q=[from];
     while(q.length){ const [c,r]=q.shift();
-      for(const [c2,r2] of stand){ const dy=r-r2; if(dy>(jet?9:2)||Math.abs(c2-c)>(jet?9:maxDx(dy))||seen.has(id(c2,r2))) continue; seen.add(id(c2,r2)); q.push([c2,r2]); } }
+      for(const [c2,r2] of stand){ const dy=r-r2; if(dy>(jet?9:2)||seen.has(id(c2,r2))) continue;
+        let lim=jet?9:maxDx(dy);
+        if(!jet&&r2===r){ for(let cc=Math.min(c,c2)+1;cc<Math.max(c,c2);cc++) if('^~w'.includes(g[r][cc])){ lim--; break; } }
+        if(Math.abs(c2-c)>lim) continue; seen.add(id(c2,r2)); q.push([c2,r2]); } }
     return seen; };
   const find=ch=>{ for(let r=0;r<H;r++){ const c=g[r].indexOf(ch); if(c>=0) return [c,r]; } return null; };
   const near=(set,[c,r])=>{ for(let dr=0;dr<=3;dr++) for(let dc=-1;dc<=1;dc++) if(set.has(id(c+dc,r+dr))) return true; return false; };
@@ -120,9 +123,15 @@ function levelSolvable(g){
     for(let dr=0;dr<=3&&!afterT;dr++) if(ok(c,r+dr)){ const js=reach([c,r+dr],true); if(near(js,T)) afterT=js; }
   return !!afterT && near(afterT,D);
 }
-function genLevel(n){            /* n = 4..50 (1-based); tries new seeds until the level is beatable */
-  for(let k=0;k<60;k++){ const L=buildLevel(n,k); if(levelSolvable(L.grid)) return L; }
-  return buildLevel(n,0);
+/* Each level must be beatable and its monster count must sit in a band that rises smoothly with the level number,
+   so neighbouring levels never swing from crowded to empty. */
+function monsterBand(n){ const t=3+(n-4)*0.17; return [Math.floor(t-1), Math.ceil(t+3)]; }
+function genLevel(n){            /* n = 4..50 (1-based) */
+  const [lo,hi]=monsterBand(n); let fallback=null;
+  for(let k=0;k<200;k++){ const L=buildLevel(n,k); if(!levelSolvable(L.grid)) continue;
+    const m=L.grid.join('').replace(/[^EUBKF]/g,'').length;
+    if(m>=lo&&m<=hi) return L; if(!fallback) fallback=L; }
+  return fallback||buildLevel(n,0);
 }
 /* Biomes: each level mixes its own set of sections, so levels play differently and not only look different. */
 const BIOMES=[
@@ -147,6 +156,7 @@ function buildLevel(n,attempt){
   const plan=[]; for(let i=0;i<segCount;i++) plan.push(pick(biome));
   plan[ri(Math.floor(segCount*0.55),segCount-1)]='tower';
   if(n>=20){ const ti=plan.indexOf('tower'); let j=ri(2,segCount-1); if(j===ti) j=(j+1)%segCount; if(j<2) j=2; if(j!==ti) plan[j]='tower2'; }
+  for(let i=0;i<segCount;i++) if(plan[i]==='ufo'&&['stones','hazstrip'].some(k=>plan[i-1]===k||plan[i+1]===k)) plan[i]='enemy';
   const hostile=k=>k==='enemy'||k==='ufo'||k==='bridge';
   for(let i=0;i<2;i++) if(hostile(plan[i])) plan[i]=i?'pit':'flat';             /* a calm first two sections */
   if(!plan.some(hostile)){ let j=ri(2,segCount-1); while(plan[j]==='tower'||plan[j]==='tower2'){ j++; if(j>=segCount) j=2; } plan[j]='enemy'; }
@@ -187,7 +197,7 @@ function buildLevel(n,attempt){
         h=Math.max(6,Math.min(10,h+pick([0,0,-1,1]))); ground(x,h); set(h,x,'G'); x++; }
       const gw=ri(1,2); for(let i=0;i<gw;i++) pitAt(x+i); x+=gw; fl=h; }
     else if(kind==='hazstrip'){
-      const hc=R()<0.5?'^':'w', w1=ri(1,tier>=2?3:2);
+      const hc=R()<0.5?'^':'w', w1=ri(1,2);
       for(let i=0;i<w1;i++){ ground(x+i,fl); set(fl,x+i,hc); set(fl-3,x+i,'G'); } x+=w1;
       if(tier>=2&&R()<0.6){ ground(x,fl); x++; const w2=ri(1,2); for(let i=0;i<w2;i++){ ground(x+i,fl); set(fl,x+i,hc); } x+=w2; } }
     else if(kind==='bridge'){
@@ -196,13 +206,13 @@ function buildLevel(n,attempt){
       if(tier>=2||R()<0.5){ set(fl,x+Math.floor(bw/2),'E'); monSegs.push([sx,sfl]); } else set(fl,x+Math.floor(bw/2),'R');
       x+=bw; for(let i=0;i<2;i++) pitAt(x+i); x+=2; }
     else if(kind==='enemy'){
-      const l=ri(9,12), cnt=1+(tier>=2?1:0)+(tier>=4?1:0); monSegs.push([sx,sfl]);
+      const l=ri(9,12), cnt=1+(tier>=2||n>=4?1:0)+(tier>=4?1:0); monSegs.push([sx,sfl]);
       for(let i=0;i<l;i++) ground(x+i,fl);
       for(let j=0;j<cnt;j++) set(fl,x+3+j*3,'E');
       set(fl-2,x+2,'G'); set(fl-2,x+l-2,'G'); x+=l; }
     else if(kind==='ufo'){
       const l=10; monSegs.push([sx,sfl]); for(let i=0;i<l;i++) ground(x+i,fl);
-      set(Math.max(1,fl-5),x+4,'U'); if(tier>=3) set(Math.max(1,fl-4),x+8,'U');
+      set(Math.max(1,fl-5),x+4,'U'); if(tier>=3) set(Math.max(1,fl-5),x+8,'U');
       if(tier>=2){ set(fl,x+6,R()<0.5?'^':'w'); }
       set(fl,x+2,'G'); set(fl,x+3,'G'); x+=l; }
     else if(kind==='tunnel'){
@@ -224,7 +234,7 @@ function buildLevel(n,attempt){
       const v=x+4; for(let i=0;i<14;i++) ground(x+i,10);
       for(let i=0;i<5;i++) set(3,v+i,'#');
       set(2,v+2,'T'); set(2,v,'R'); set(2,v+4,'R'); set(10,x+1,'J');
-      if(n>=35) set(1,v+2,'U');
+      if(n>=35) set(0,v+2,'U');
       x+=14; }
     else { /* staircase of ledges: the trophy on top, or a decoy ring on the second one */
       const k=tier>=2?4:3, rows=[9,7,5,3], st=x+2; for(let i=0;i<4*k+4;i++) ground(x+i,10);
@@ -237,12 +247,12 @@ function buildLevel(n,attempt){
       const topAt=c=>{ for(let r=0;r<H;r++) if(g[r][c]!=='.'&&!'GROPAJ'.includes(g[r][c])) return r; return H; };
       const airAbove=(c,r0,r1)=>{ for(let r=r0;r<=r1;r++) if(g[r][c]!=='.') return false; return true; };
       const mid=sx+2+Math.floor((x-sx-2)/2);
-      if(n>=8&&['flat','enemy','hazstrip','up','down','ufo'].includes(kind)&&R()<0.3+0.06*tier){
+      if(n>=8&&['flat','enemy','up','down','ufo'].includes(kind)&&R()<0.3+0.06*tier){
         const c=mid+ri(-1,1), t=topAt(c), r=t-5; if(r>=1&&airAbove(c,r-1,t-1)){ set(r,c,'B'); monSegs.push([sx,sfl]); } }
-      if(n>=12&&(kind==='flat'||kind==='enemy')&&R()<0.25+0.06*tier){
+      if(n>=12&&['flat','enemy','down'].includes(kind)&&R()<0.4+0.08*tier){
         const c=x-1; if(g[fl][c]==='.'&&g[fl+1][c]==='#'&&g[fl-1][c]==='.'){ set(fl,c,'K'); monSegs.push([sx,sfl]); } }
       if(n>=10&&['pit','stones','pillars','bridge'].includes(kind)&&R()<0.3+0.06*tier){
-        const c=mid, t=topAt(c), r=Math.min(t,fl+1)-4; if(r>=1&&airAbove(c,r-1,Math.min(t,fl+1)-1)){ set(r,c,'F'); monSegs.push([sx,sfl]); } }
+        const c=mid, base=Math.min(topAt(c),fl+1,sfl+1), r=base-6; if(r>=1&&airAbove(c,r-1,base-1)){ set(r,c,'F'); monSegs.push([sx,sfl]); } }
     }
   }
   if(fl!==10){ ground(x,fl); ground(x+1,fl); x+=2; fl=10; }
@@ -251,11 +261,12 @@ function buildLevel(n,attempt){
   const monCount=g.reduce((t,row)=>t+row.filter(ch=>'EUBKF'.includes(ch)).length,0);
   if(monCount>=3){
     const boxes=monCount>=5?2:1;
+    const seenX=new Set(); for(let i=monSegs.length-1;i>=0;i--){ if(seenX.has(monSegs[i][0])) monSegs.splice(i,1); else seenX.add(monSegs[i][0]); }
     const picks=[monSegs.length>1?1:0]; if(boxes>1){ const j=monSegs.length>2?monSegs.length-1:0; if(j!==picks[0]) picks.push(j); }   /* boxes in different sections */
     for(const j of picks){ const [mx,mf]=monSegs[j]; if(g[mf][mx+1]==='.') set(mf,mx+1,'A'); else if(g[mf][mx]==='.') set(mf,mx,'A'); }
   }
   /* three endings */
-  const en=(n*2+1)%3; let W;
+  const en=(n*2+1+Math.floor(n/3))%3; let W;
   if(en===0){ W=x+7; set(10,W-3,'D'); set(10,W-5,'G'); set(10,W-6,'G'); }
   else if(en===1){ W=x+11; for(let i=0;i<3;i++) raise(x+2+i,i+1); for(let i=5;i<=8;i++) raise(x+i,3); set(9,x+2,'G'); set(8,x+3,'G'); set(7,x+5,'G'); set(7,x+7,'D'); }
   else { W=x+12; [3,4].forEach(i=>{ pitAt(x+i); set(9,x+i,'G'); }); set(10,x+7,'G'); set(10,x+8,'G'); set(10,x+9,'D'); }
@@ -610,14 +621,16 @@ function disposeGroup(g){
 function patrolRange(rows,r,c,kind){
   const Wd=rows[0].length, Hd=rows.length, at=(rr,cc)=>rr<0||rr>=Hd||cc<0||cc>=Wd?'#':rows[rr][cc];
   if(kind==='spider'){
-    const ok=cc=>at(r,cc)!=='#'&&!'^~w'.includes(at(r,cc))&&at(r+1,cc)==='#'&&at(r-1,cc)!=='#'&&at(r-2,cc)!=='#';
+    const ok=cc=>at(r,cc)!=='#'&&at(r,cc)!=='K'&&!'^~w'.includes(at(r,cc))&&at(r+1,cc)==='#'&&at(r-1,cc)!=='#'&&at(r-2,cc)!=='#';
     let a=c,b=c; while(a-1>=c-6&&ok(a-1)) a--; while(b+1<=c+6&&ok(b+1)) b++;
+    const edge=cc=>at(r+1,cc)!=='#'||'^~w'.includes(at(r,cc));    /* a gap or hazard next to the stretch: leave the landing tile free */
+    if(edge(a-1)&&a<c) a++; if(edge(b+1)&&b>c) b--;
     return [a,b];
   }
-  const guard=at(r+1,c)==='T'||at(r+1,c-2)==='T'||at(r+1,c+2)==='T'||at(r+1,c-1)==='T'||at(r+1,c+1)==='T';   /* trophy guard stays close */
-  const reach=guard?2:5, open=cc=>at(r-1,cc)!=='#'&&at(r,cc)!=='#'&&at(r+1,cc)!=='#';
+  let guard=false; for(let dr=1;dr<=2;dr++) for(let dc=-2;dc<=2;dc++) if(at(r+dr,c+dc)==='T') guard=true;   /* trophy guard stays close */
+  const reach=guard?2:5, open=cc=>(guard||at(r-1,cc)!=='#')&&at(r,cc)!=='#'&&at(r+1,cc)!=='#';
   let a=c,b=c; while(a-1>=c-reach&&open(a-1)) a--; while(b+1<=c+reach&&open(b+1)) b++;
-  const amp=open(c)?0.9:0.25;
+  const amp=guard?0.2:(open(c)&&at(r-1,c)!=='#'?0.9:0.25);
   return [a,b,amp];
 }
 function loadLevel(n,custom){
@@ -821,7 +834,9 @@ function updateEnemies(dt){
       if(!e.beam) e.y=e.y0+Math.sin(time*2.2+e.ph)*e.amp;
       if(e.fireEvery&&P.safeT<=0) ufoFire(e,dt);
     }
-    if(overlap(P.x-0.2,P.y+0.1,P.x+0.2,P.y+1.4,e.x-e.w/2+0.08,e.y+0.05,e.x+e.w/2-0.08,e.y+e.h)) { die(); return; }
+    if(overlap(P.x-0.2,P.y+0.1,P.x+0.2,P.y+1.4,e.x-e.w/2+0.08,e.y+0.05,e.x+e.w/2-0.08,e.y+e.h)){
+      if(e.kind==='wisp'){ if(P.slowT<=0){ toast('CHILLED! SLOWED DOWN',1200); spawn(P.x,P.y+0.8,0xbff0ff,12,3); } P.slowT=3; continue; }
+      die(); return; }
   }
 }
 /* UFO laser: every 5-10 s a UFO stops, locks onto the spot where the hero is right now and shows a thin aiming line.
@@ -1318,6 +1333,8 @@ function pauseGame(){
   if(state!=='play'&&state!=='interlude') return;
   pausedFrom=state; state='paused'; Object.keys(input).forEach(k=>input[k]=false);
   $('pEditor').style.display=customMode?'':'none';
+  $('pRestart').style.display=pausedFrom==='interlude'?'none':'';
+  $('pRestart').textContent=customMode?'RESTART LEVEL':'RESTART LEVEL (-1 LIFE)';
   pauseEl.style.display='flex';
   try{ $('pResume').focus(); }catch(_){}
 }
@@ -1335,6 +1352,13 @@ function goMainMenu(){
 $('hMenu').addEventListener('click',e=>{ e.currentTarget.blur(); requestPause(); });
 $('pResume').addEventListener('click',resumeGame);
 $('pMenu').addEventListener('click',goMainMenu);
+$('pRestart').addEventListener('click',()=>{
+  pauseEl.style.display='none'; Object.keys(input).forEach(k=>input[k]=false); pausedFrom='play';
+  if(customMode){ playCustom(false); return; }
+  lives--; updateHud();
+  if(lives<=0){ state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY LEVEL '+(lvlIdx+1)); return; }
+  score=levelStartScore; loadLevel(lvlIdx); enterPlay(); toast('RESTART - LEVEL '+(lvlIdx+1)+'<br>'+lives+' LIVES LEFT',1800);
+});
 $('pEditor').addEventListener('click',()=>{ pauseEl.style.display='none'; openEditor(); });
 
 /* ============================== BOOT ============================== */
