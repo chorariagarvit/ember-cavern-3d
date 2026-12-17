@@ -32,7 +32,17 @@ Touch devices get on-screen buttons automatically.
 "RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score and unlocked levels; the sound setting and your custom level are kept. Use the editor's EXPORT / IMPORT to move a custom level between browsers.
 
 ## Levels
-Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`), so each level is identical every time, and get longer and harder (more pits, flying UFOs, gap jumps, taller towers, extra spiders). Clearing a level unlocks the next one.
+Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`), so each level is identical every time, and get harder quickly: rising and falling ground, stepping stones, floating bridges, tunnels and faster monsters. Each level has at most one jetpack. Clearing a level unlocks the next one, and a short bonus tunnel walk plays between levels.
+
+Monsters:
+
+| Letter | Monster | From level | What it does |
+|---|---|---|---|
+| `E` | Spider | 1 | Patrols its own stretch of floor |
+| `U` | UFO | 3 | Hovers; from level 6 it locks onto where you are and fires a laser every 5-10 s (step out of the red aiming line) |
+| `B` | Cinder Bat | 8 | Waits in the air, then dives at the spot where you were |
+| `F` | Frost Wisp | 10 | Fires frost bolts that slow you down for 3 s |
+| `K` | Kiln Totem | 12 | Spits fireballs along the floor; takes 2 shots |
 
 ## Deploy (any static host)
 Upload the folder as-is; the entry point is `index.html`. There is no build step.
@@ -47,7 +57,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v9` → `embercavern-v10`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v10` → `embercavern-v11`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup

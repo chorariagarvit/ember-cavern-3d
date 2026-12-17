@@ -232,11 +232,23 @@ function buildLevel(n,attempt){
       set(rows[k-1]-1,st+4*(k-1)+1,kind==='tower'?'T':'O'); x+=4*k+4; }
     if(si===gi && g[sfl][sx]==='.') set(sfl,sx,'P');
     if(si===ji){ const jc=g[sfl][sx+1]==='.'?sx+1:(g[sfl][sx]==='.'?sx:-1); if(jc>=0) set(sfl,jc,'J'); }
+    /* newer monsters, only after the revolver: bats (dive), totems (fireballs), wisps (slowing frost) */
+    if(si>gi&&kind!=='tower'&&kind!=='tower2'){
+      const topAt=c=>{ for(let r=0;r<H;r++) if(g[r][c]!=='.'&&!'GROPAJ'.includes(g[r][c])) return r; return H; };
+      const airAbove=(c,r0,r1)=>{ for(let r=r0;r<=r1;r++) if(g[r][c]!=='.') return false; return true; };
+      const mid=sx+2+Math.floor((x-sx-2)/2);
+      if(n>=8&&['flat','enemy','hazstrip','up','down','ufo'].includes(kind)&&R()<0.3+0.06*tier){
+        const c=mid+ri(-1,1), t=topAt(c), r=t-5; if(r>=1&&airAbove(c,r-1,t-1)){ set(r,c,'B'); monSegs.push([sx,sfl]); } }
+      if(n>=12&&(kind==='flat'||kind==='enemy')&&R()<0.25+0.06*tier){
+        const c=x-1; if(g[fl][c]==='.'&&g[fl+1][c]==='#'&&g[fl-1][c]==='.'){ set(fl,c,'K'); monSegs.push([sx,sfl]); } }
+      if(n>=10&&['pit','stones','pillars','bridge'].includes(kind)&&R()<0.3+0.06*tier){
+        const c=mid, t=topAt(c), r=Math.min(t,fl+1)-4; if(r>=1&&airAbove(c,r-1,Math.min(t,fl+1)-1)){ set(r,c,'F'); monSegs.push([sx,sfl]); } }
+    }
   }
   if(fl!==10){ ground(x,fl); ground(x+1,fl); x+=2; fl=10; }
   if(!g.some(r=>r.includes('T'))) set(10,x-4,'T');
   /* ammo: 6 bullets cover 1-2 monsters; 1 box for 3-4 monsters, 2 for 5+ */
-  const monCount=g.reduce((t,row)=>t+row.filter(ch=>ch==='E'||ch==='U').length,0);
+  const monCount=g.reduce((t,row)=>t+row.filter(ch=>'EUBKF'.includes(ch)).length,0);
   if(monCount>=3){
     const boxes=monCount>=5?2:1;
     const picks=[monSegs.length>1?1:0]; if(boxes>1){ const j=monSegs.length>2?monSegs.length-1:0; if(j!==picks[0]) picks.push(j); }   /* boxes in different sections */
@@ -248,7 +260,7 @@ function buildLevel(n,attempt){
   else if(en===1){ W=x+11; for(let i=0;i<3;i++) raise(x+2+i,i+1); for(let i=5;i<=8;i++) raise(x+i,3); set(9,x+2,'G'); set(8,x+3,'G'); set(7,x+5,'G'); set(7,x+7,'D'); }
   else { W=x+12; [3,4].forEach(i=>{ pitAt(x+i); set(9,x+i,'G'); }); set(10,x+7,'G'); set(10,x+8,'G'); set(10,x+9,'D'); }
   for(let c=0;c<W;c++) if(g[11][c]==='.') g[11][c]='#';
-  return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), speed:1+(n-4)*0.012, ufoFire:n>=6?Math.max(1.7,3.6-(n-6)*0.045):0, grid:g.map(r=>r.slice(0,W).join('')) };
+  return { name:'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), speed:1+(n-4)*0.012, ufoFire:n>=6, grid:g.map(r=>r.slice(0,W).join('')) };
 }
 for(let n=4;n<=50;n++) LEVELS.push(genLevel(n));
 Store.data.unlocked=Math.min(Store.data.unlocked,LEVELS.length);
@@ -391,7 +403,7 @@ function updateParts(dt){
 }
 
 /* ============================== GAME STATE ============================== */
-const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,shootT:0,ammo:0,emptyCd:0,hadJet:false,safeT:0,fireHeld:false};
+const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,shootT:0,ammo:0,emptyCd:0,hadJet:false,safeT:0,fireHeld:false,slowT:0};
 let state='title', lvlIdx=0, score=0, lives=3, levelStartScore=0, hasTrophy=false;
 let W=0,H=0, solidGrid=[], items=[], hazards=[], enemies=[], bullets=[], door=null, startPos={x:2,y:1};
 let levelGroup=null, dieT=0, clearT=0, time=0, doorMsgCd=0, pauseRequested=false;
@@ -516,6 +528,39 @@ function makeUfo(){
   for(let i=0;i<6;i++){ const l=new THREE.Mesh(new THREE.SphereGeometry(0.05,6,6),new THREE.MeshBasicMaterial({color:0xffe14a})); g.add(l); g.userData.lights.push(l); }
   return g;
 }
+/* Cinder Bat: a small ember-red bat with flapping wings and glowing eyes */
+function makeBat(){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,8),new THREE.MeshLambertMaterial({color:0x6a1a2a})); body.position.y=0.22; g.add(body);
+  [-1,1].forEach(s=>{ const ear=new THREE.Mesh(new THREE.ConeGeometry(0.06,0.14,6),new THREE.MeshLambertMaterial({color:0x4a1020})); ear.position.set(s*0.1,0.42,0); g.add(ear);
+    const eye=new THREE.Mesh(new THREE.SphereGeometry(0.04,6,6),new THREE.MeshBasicMaterial({color:0xffa020})); eye.position.set(s*0.08,0.26,0.17); g.add(eye); });
+  g.userData.wings=[];
+  const wm=new THREE.MeshLambertMaterial({color:0x3a0c18});
+  [-1,1].forEach(s=>{ const p=new THREE.Group(); p.position.set(s*0.14,0.24,0); const w=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.03,0.26),wm); w.position.x=s*0.23; p.add(w); g.add(p); g.userData.wings.push({p,s}); });
+  return g;
+}
+/* Kiln Totem: a squat clay idol that spits fireballs along the floor */
+function makeTotem(){
+  const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.28,0.62),new THREE.MeshLambertMaterial({color:0x4e3b2e})); base.position.y=0.14; g.add(base);
+  const mid=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.26,0.4,10),new THREE.MeshLambertMaterial({color:0x7a4e30})); mid.position.y=0.48; g.add(mid);
+  const head=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.34,0.5),new THREE.MeshLambertMaterial({color:0x96603a})); head.position.y=0.85; g.add(head);
+  const mouthMat=new THREE.MeshPhongMaterial({color:0x401000,emissive:0xff5a10,emissiveIntensity:0.3});
+  const mouth=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.1,0.06),mouthMat); mouth.position.set(0,0.78,0.26); g.add(mouth);
+  [-1,1].forEach(s=>{ const eye=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.06,0.04),new THREE.MeshBasicMaterial({color:0xffd23f})); eye.position.set(s*0.12,0.92,0.26); g.add(eye); });
+  g.userData.mouth=mouthMat;
+  return g;
+}
+/* Frost Wisp: a floating ice spirit; its bolts chill the hero and slow him down */
+function makeWisp(){
+  const g=new THREE.Group();
+  const core=new THREE.Mesh(new THREE.SphereGeometry(0.17,12,8),new THREE.MeshBasicMaterial({color:0xd8f8ff})); core.position.y=0.3; g.add(core);
+  const halo=new THREE.Mesh(new THREE.SphereGeometry(0.3,14,10),new THREE.MeshBasicMaterial({color:0x7fd8ff,transparent:true,opacity:0.3})); halo.position.y=0.3; g.add(halo);
+  g.userData.shards=[];
+  for(let i=0;i<3;i++){ const sh=new THREE.Mesh(new THREE.OctahedronGeometry(0.07),new THREE.MeshPhongMaterial({color:0xe6fbff,emissive:0x3a90b0})); g.add(sh); g.userData.shards.push(sh); }
+  g.userData.halo=halo;
+  return g;
+}
 function makeFire(){
   const g=new THREE.Group();
   g.userData.flames=[];
@@ -624,7 +669,14 @@ function loadLevel(n,custom){
     else if(ch==='U'){ const m=makeUfo(); levelGroup.add(m);
       const [a,b,amp]=patrolRange(rows,r,c,'ufo');
       enemies.push({kind:'ufo',m,x0:cx,y0:y0+0.5,x:cx,y:y0+0.5,xmin:a+0.5,xmax:b+0.5,amp,dir:Math.random()<.5?-1:1,sp:2.3*(L.speed||1),w:0.85,h:0.4,alive:true,ph:Math.random()*6,
-        fireEvery:L.ufoFire||0, fireT:1.5+Math.random()*1.5, warn:0}); }
+        fireEvery:L.ufoFire?[5,10]:0, fireT:2+Math.random()*4, beam:null}); }
+    else if(ch==='B'){ const m=makeBat(); levelGroup.add(m);
+      enemies.push({kind:'bat',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,hx:cx,hy:y0+0.2,mode:'idle',cd:1,warn:0,tx:0,ty:0,dir:1,sp:6*(L.speed||1),w:0.6,h:0.45,alive:true,ph:Math.random()*6,pts:250}); }
+    else if(ch==='K'){ const m=makeTotem(); m.position.set(cx,y0,0); levelGroup.add(m);
+      enemies.push({kind:'totem',m,x0:cx,y0:y0,x:cx,y:y0,dir:1,sp:0,w:0.6,h:1.05,hp:2,warn:0,fireT:1.5+Math.random()*2,alive:true,ph:0,pts:300}); }
+    else if(ch==='F'){ const m=makeWisp(); levelGroup.add(m);
+      const [a,b,amp]=patrolRange(rows,r,c,'ufo');
+      enemies.push({kind:'wisp',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,xmin:Math.max(a+0.5,cx-3),xmax:Math.min(b+0.5,cx+3),amp:Math.min(amp,0.35),dir:Math.random()<.5?-1:1,sp:1.2*(L.speed||1),w:0.6,h:0.6,warn:0,fireT:2+Math.random()*3,alive:true,ph:Math.random()*6,pts:250}); }
   }
   levelStartScore=score;
   resetPlayer(true);
@@ -632,7 +684,7 @@ function loadLevel(n,custom){
 }
 
 function resetPlayer(full){
-  P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.safeT=1.5; P.fireHeld=false; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false;
+  P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.safeT=1.5; P.fireHeld=false; P.slowT=0; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false;
   if(full){ P.fuel=0; P.gun=false; P.ammo=0; P.hadJet=false; hero.jet.visible=false; hero.gun.visible=false; hero.flame.visible=hero.flame2.visible=false; }
   hero.root.rotation.set(0,Math.PI/2-0.45,0); hero.yaw=Math.PI/2-0.45;
   camSnap=true;
@@ -640,7 +692,7 @@ function resetPlayer(full){
 function restartLevel(){
   /* Classic-style: keep score, collected gems, trophy, gun and jetpack; only the hero and living monsters reset */
   bullets.forEach(b=>{levelGroup.remove(b.m);}); bullets=[]; clearEnemyShots();
-  enemies.forEach(e=>{ if(e.alive){e.x=e.x0;e.y=e.y0;e.warn=0;e.m.scale.setScalar(1);} }); /* killed monsters stay dead */
+  enemies.forEach(e=>{ if(e.alive){e.x=e.x0;e.y=e.y0;e.fireT=5+Math.random()*5; if(e.kind==='bat'){ e.mode='idle'; e.hx=e.x0; e.hy=e.y0; e.cd=1.5; } e.warn=0; if(e.kind==='totem') e.hp=2;} }); /* killed monsters stay dead */
   resetPlayer(false);
   if(P.hadJet){ P.fuel=7; hero.jet.visible=true; }
   if(P.gun) P.ammo=Math.max(P.ammo,6);              /* never stuck without bullets after a death */   /* a found jetpack is refuelled on respawn, so a wasted tank can never trap you */
@@ -703,11 +755,12 @@ function moveY(dy){
 const RUN=6.6, JUMP=13.8, GRAV=38;
 function updatePlayer(dt){
   const dir=(input.right?1:0)-(input.left?1:0);
-  const target=dir*RUN, acc=P.onGround?70:42;
+  const slow=P.slowT>0; P.slowT-=dt; if(slow&&Math.random()<dt*10) spawn(P.x,P.y+0.6+Math.random()*0.8,0xbff0ff,1,1.2);
+  const target=dir*RUN*(slow?0.5:1), acc=P.onGround?70:42;
   if(P.vx<target) P.vx=Math.min(target,P.vx+acc*dt); else if(P.vx>target) P.vx=Math.max(target,P.vx-acc*dt);
   if(dir) P.face=dir;
   P.jbuf-=dt; P.coyote=P.onGround?0.1:P.coyote-dt; P.fireCd-=dt; P.shootT-=dt; P.emptyCd-=dt;
-  if(P.jbuf>0 && (P.onGround||P.coyote>0)){ P.vy=JUMP; P.jbuf=0; P.coyote=0; P.onGround=false; SFX.jump(); }
+  if(P.jbuf>0 && (P.onGround||P.coyote>0)){ P.vy=JUMP*(slow?0.8:1); P.jbuf=0; P.coyote=0; P.onGround=false; SFX.jump(); }
   P.jetting=false;
   if(P.fuel>0 && input.jump && !P.onGround && P.vy<5.5 && P.jbuf<=0){
     P.vy=Math.min(5.5,P.vy+80*dt); P.fuel-=dt; P.jetting=true;
@@ -744,7 +797,9 @@ function updateBullets(dt){
     b.m.position.x=b.x;
     if(!dead) for(const e of enemies){
       if(e.alive && overlap(b.x-0.17,b.y-0.45,b.x+0.17,b.y+0.35,e.x-e.w/2,e.y,e.x+e.w/2,e.y+e.h)){
-        e.alive=false; e.m.visible=false; score+=200; SFX.hit(); spawn(e.x,e.y+0.3,e.kind==='ufo'?0x6ef0ff:0xb06aff,14,5); updateHud(); dead=true; break;
+        dead=true; if(e.hp>1){ e.hp--; SFX.hit(); spawn(b.x,b.y,0xffa040,8,3); break; }
+        if(e.beam) removeBeam(e);
+        e.alive=false; e.m.visible=false; score+=e.pts||200; SFX.hit(); spawn(e.x,e.y+0.3,{ufo:0x6ef0ff,bat:0xff5060,totem:0xff9a40,wisp:0xbff0ff}[e.kind]||0xb06aff,14,5); updateHud(); break;
       }
     }
     if(dead){ levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); bullets.splice(i,1); }
@@ -753,40 +808,104 @@ function updateBullets(dt){
 function updateEnemies(dt){
   for(const e of enemies){
     if(!e.alive) continue;
-    e.x+=e.dir*e.sp*dt;
-    if(e.x<e.xmin){ e.x=e.xmin; e.dir=1; } else if(e.x>e.xmax){ e.x=e.xmax; e.dir=-1; }
-    if(e.kind==='spider'){
+    if(e.kind==='spider'||e.kind==='ufo'||e.kind==='wisp'){
+      if(!e.beam&&!(e.warn>0)) e.x+=e.dir*e.sp*dt;
+      if(e.x<e.xmin){ e.x=e.xmin; e.dir=1; } else if(e.x>e.xmax){ e.x=e.xmax; e.dir=-1; }
+    }
+    if(e.kind==='bat') updateBat(e,dt);
+    else if(e.kind==='totem'){ if(P.safeT<=0) totemFire(e,dt); }
+    else if(e.kind==='wisp'){ e.y=e.y0+Math.sin(time*3+e.ph)*e.amp; if(P.safeT<=0) wispFire(e,dt); }
+    else if(e.kind==='spider'){
       for(const o of enemies) if(o!==e&&o.alive&&o.kind==='spider'&&Math.abs(o.y-e.y)<0.5&&Math.abs(o.x-e.x)<0.75&&Math.sign(o.x-e.x)===e.dir){ e.dir*=-1; break; }
     } else {
-      e.y=e.y0+Math.sin(time*2.2+e.ph)*e.amp;
+      if(!e.beam) e.y=e.y0+Math.sin(time*2.2+e.ph)*e.amp;
       if(e.fireEvery&&P.safeT<=0) ufoFire(e,dt);
     }
     if(overlap(P.x-0.2,P.y+0.1,P.x+0.2,P.y+1.4,e.x-e.w/2+0.08,e.y+0.05,e.x+e.w/2-0.08,e.y+e.h)) { die(); return; }
   }
 }
-/* UFOs drop glowing embers at the hero: a short flash first, then a slow shot aimed where the hero is. */
-let eshots=[];
-function ufoFire(e,dt){
-  const dx=P.x-e.x;
-  if(e.warn>0){ e.warn-=dt; e.m.scale.setScalar(1+0.18*Math.abs(Math.sin(time*30)));
-    if(e.warn<=0){ e.m.scale.setScalar(1);
-      const tx=P.x, ty=P.y+0.75, len=Math.hypot(tx-e.x,ty-e.y)||1, sp=5.2;
-      const m=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),new THREE.MeshBasicMaterial({color:0xff5a2a}));
-      m.position.set(e.x,e.y,0.1); levelGroup.add(m);
-      eshots.push({m,x:e.x,y:e.y,vx:(tx-e.x)/len*sp,vy:(ty-e.y)/len*sp,t:0}); SFX.hit(); }
-    return; }
-  e.fireT-=dt;
-  if(e.fireT<=0&&Math.abs(dx)<9&&e.y>P.y+1){ e.warn=0.45; e.fireT=e.fireEvery*(0.8+Math.random()*0.4); spawn(e.x,e.y,0xff7a3a,5,1.5); }
+/* UFO laser: every 5-10 s a UFO stops, locks onto the spot where the hero is right now and shows a thin aiming line.
+   The line does not follow the hero. 0.8 s later the laser fires along that same line; step out of it to stay alive. */
+let eshots=[];        /* active aiming lines / laser beams */
+const LASER_AIM=0.8, LASER_ON=0.25;
+function laserEnd(x0,y0,tx,ty){                       /* the line runs through the target until it meets a brick */
+  const dx=tx-x0, dy=ty-y0, len=Math.hypot(dx,dy)||1, ux=dx/len, uy=dy/len;
+  let x=x0, y=y0; for(let d=0;d<16;d+=0.1){ x=x0+ux*d; y=y0+uy*d; if(solidAt(Math.floor(x),Math.floor(y))) break; }
+  return [x,y];
 }
-function updateEnemyShots(dt){
-  for(let i=eshots.length-1;i>=0;i--){
-    const b=eshots[i]; b.x+=b.vx*dt; b.y+=b.vy*dt; b.t+=dt; b.m.position.set(b.x,b.y,0.1);
-    let dead=b.t>3||solidAt(Math.floor(b.x),Math.floor(b.y));
-    if(!dead&&state==='play'&&overlap(P.x-0.22,P.y+0.1,P.x+0.22,P.y+1.4,b.x-0.14,b.y-0.14,b.x+0.14,b.y+0.14)){ dead=true; die(); }
-    if(dead){ spawn(b.x,b.y,0xff5a2a,5,2); levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); eshots.splice(i,1); }
+function ufoFire(e,dt){
+  if(e.beam) return;                                  /* busy aiming or firing */
+  e.fireT-=dt;
+  if(e.fireT<=0&&Math.abs(P.x-e.x)<10&&e.y>P.y+1){
+    const tx=P.x, ty=P.y+0.75, [x1,y1]=laserEnd(e.x,e.y-0.2,tx,ty), x0=e.x, y0=e.y-0.2;
+    const len=Math.hypot(x1-x0,y1-y0), m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial({color:0xff3030,transparent:true,opacity:0.35}));
+    m.scale.set(len,0.04,0.04); m.position.set((x0+x1)/2,(y0+y1)/2,0.15); m.rotation.z=Math.atan2(y1-y0,x1-x0); levelGroup.add(m);
+    e.beam={m,x0,y0,x1,y1,t:0,on:false}; eshots.push(e.beam);
+    e.fireT=e.fireEvery[0]+Math.random()*(e.fireEvery[1]-e.fireEvery[0]);
   }
 }
-function clearEnemyShots(){ eshots.forEach(b=>{ levelGroup&&levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }); eshots=[]; }
+/* Cinder Bat: when the hero passes below, it locks onto that spot, dives at it, then flies home. */
+function updateBat(e,dt){
+  e.cd-=dt;
+  if(e.mode==='idle'){
+    e.x=e.hx+Math.sin(time*1.5+e.ph)*0.4; e.y=e.hy+Math.sin(time*3+e.ph)*0.12;
+    if(e.cd<=0&&P.safeT<=0&&Math.abs(P.x-e.x)<4.5&&P.y<e.y-0.5){ e.mode='dive'; e.tx=P.x; e.ty=P.y+0.5; e.warn=0.35; SFX.no(); }
+  } else if(e.mode==='dive'){
+    if(e.warn>0){ e.warn-=dt; return; }
+    const dx=e.tx-e.x, dy=e.ty-e.y, d=Math.hypot(dx,dy);
+    if(d<0.15){ e.mode='back'; return; }
+    const st=Math.min(d,e.sp*dt), nx=e.x+dx/d*st, ny=e.y+dy/d*st;
+    if(solidAt(Math.floor(nx),Math.floor(ny+0.2))) e.mode='back'; else { e.x=nx; e.y=ny; }
+  } else {
+    const dx=e.hx-e.x, dy=e.hy-e.y, d=Math.hypot(dx,dy);
+    if(d<0.15){ e.mode='idle'; e.cd=2.5; return; }
+    const st=Math.min(d,e.sp*0.55*dt); e.x+=dx/d*st; e.y+=dy/d*st;
+  }
+}
+/* Projectiles fired by totems (fire: deadly) and wisps (frost: slows the hero for 3 s). */
+let projs=[];
+function addProj(x,y,vx,vy,kind){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(kind==='fire'?0.17:0.14,10,8),new THREE.MeshBasicMaterial({color:kind==='fire'?0xff7020:0xbff0ff}));
+  m.position.set(x,y,0.1); levelGroup.add(m); projs.push({m,x,y,vx,vy,t:0,kind});
+}
+function totemFire(e,dt){
+  if(e.warn>0){ e.warn-=dt; e.m.userData.mouth.emissiveIntensity=1.2+Math.sin(time*40)*0.5;
+    if(e.warn<=0){ e.m.userData.mouth.emissiveIntensity=0.3; const d=Math.sign(P.x-e.x)||1; addProj(e.x+d*0.45,e.y+0.75,d*6,0,'fire'); SFX.shoot(); }
+    return; }
+  e.fireT-=dt;
+  if(e.fireT<=0&&Math.abs(P.x-e.x)<10&&Math.abs(P.y-e.y)<3){ e.warn=0.5; e.fireT=3+Math.random(); }
+}
+function wispFire(e,dt){
+  if(e.warn>0){ e.warn-=dt; e.m.userData.halo.scale.setScalar(1.4);
+    if(e.warn<=0){ e.m.userData.halo.scale.setScalar(1); const tx=P.x, ty=P.y+0.75, dx=tx-e.x, dy=ty-(e.y+0.3), d=Math.hypot(dx,dy)||1; addProj(e.x,e.y+0.3,dx/d*5,dy/d*5,'frost'); }
+    return; }
+  e.fireT-=dt;
+  if(e.fireT<=0&&Math.abs(P.x-e.x)<9){ e.warn=0.45; e.fireT=4+Math.random()*2; }
+}
+function updateEnemyShots(dt){
+  for(let i=projs.length-1;i>=0;i--){
+    const b=projs[i]; b.x+=b.vx*dt; b.y+=b.vy*dt; b.t+=dt; b.m.position.set(b.x,b.y,0.1);
+    let dead=b.t>4||solidAt(Math.floor(b.x),Math.floor(b.y));
+    if(!dead&&state==='play'&&overlap(P.x-0.22,P.y+0.1,P.x+0.22,P.y+1.4,b.x-0.15,b.y-0.15,b.x+0.15,b.y+0.15)){
+      dead=true;
+      if(b.kind==='fire') die();
+      else { if(P.slowT<=0) toast('CHILLED! SLOWED DOWN',1200); P.slowT=3; spawn(P.x,P.y+0.8,0xbff0ff,12,3); }
+    }
+    if(dead){ spawn(b.x,b.y,b.kind==='fire'?0xff7020:0xbff0ff,5,2); levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); projs.splice(i,1); }
+  }
+  for(const e of enemies){ const b=e.beam; if(!b) continue;
+    b.t+=dt;
+    if(!b.on&&b.t>=LASER_AIM){ b.on=true; b.m.material.opacity=0.95; b.m.material.color.setHex(0xff6040); b.m.scale.y=b.m.scale.z=0.16; SFX.shoot(); spawn(b.x1,b.y1,0xff5a2a,8,3); }
+    else if(!b.on){ b.m.material.opacity=0.2+0.3*Math.abs(Math.sin(b.t*18)); }
+    if(b.on&&state==='play'){   /* does the fixed beam touch the hero? */
+      for(let k=0;k<=20;k++){ const x=b.x0+(b.x1-b.x0)*k/20, y=b.y0+(b.y1-b.y0)*k/20;
+        if(overlap(P.x-0.22,P.y+0.1,P.x+0.22,P.y+1.4,x-0.1,y-0.1,x+0.1,y+0.1)){ die(); break; } } }
+    if(b.t>=LASER_AIM+LASER_ON||!e.alive){ removeBeam(e); }
+  }
+}
+function removeBeam(e){ const b=e.beam; if(!b) return; levelGroup&&levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); eshots.splice(eshots.indexOf(b),1); e.beam=null; }
+function clearEnemyShots(){ for(const e of enemies) if(e.beam) removeBeam(e); eshots=[];
+  projs.forEach(b=>{ levelGroup&&levelGroup.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }); projs=[]; }
 function checkItems(){
   for(const it of items){
     if(it.taken) continue;
@@ -832,6 +951,9 @@ function animateWorld(dt){
     if(!e.alive) continue;
     e.m.position.set(e.x,e.y,0);
     if(e.kind==='spider'){ e.m.rotation.y=e.dir>0?0.4:-0.4; e.m.userData.legs.forEach(l=>{ l.p.rotation.z=l.s*(0.2+0.35*Math.sin(time*14+l.i*1.3+(l.s>0?0:Math.PI))); }); }
+    else if(e.kind==='bat'){ e.m.rotation.y=(P.x>e.x?0.5:-0.5); const f=e.mode==='dive'?28:14; e.m.userData.wings.forEach(w=>{ w.p.rotation.z=w.s*(0.2+0.6*Math.sin(time*f)); }); if(e.warn>0) e.m.position.x+=Math.sin(time*60)*0.04; }
+    else if(e.kind==='totem'){ e.m.rotation.y=P.x>e.x?0.35:-0.35; }
+    else if(e.kind==='wisp'){ e.m.userData.shards.forEach((sh,i)=>{ const a=time*2.5+i*2.09; sh.position.set(Math.cos(a)*0.36,0.3+Math.sin(time*4+i)*0.08,Math.sin(a)*0.36); sh.rotation.y+=dt*3; }); e.m.userData.halo.material.opacity=0.25+0.1*Math.sin(time*5+e.ph); }
     else { e.m.rotation.y+=dt*2; e.m.userData.lights.forEach((l,i)=>{ const a=time*3+i*Math.PI/3; l.position.set(Math.cos(a)*0.4,-0.02,Math.sin(a)*0.4); }); }
   }
   if(door && door.open){ door.m.userData.panel.material.emissiveIntensity=0.6+0.4*Math.sin(time*5); }
@@ -1015,8 +1137,8 @@ function refreshMenu(){
 /* ============================== LEVEL EDITOR ============================== */
 let customMode=false;
 const ED_KEY='emberCavern3D.customLevel', CS=34, ED_ROWS=12, ED_MINW=16, ED_MAXW=120;
-const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['.','Erase','#333344']];
-const VALID='.#^~wSDTGROJPEUA';
+const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['B','Bat','#d0405a'],['K','Totem','#c06a30'],['F','Wisp','#bff0ff'],['.','Erase','#333344']];
+const VALID='.#^~wSDTGROJPEUABKF';
 const ed={rows:[],W:40,tool:'#',theme:0,painting:false,erase:false,pan:false,last:null,undo:[]};
 const TITLE0={title:$('oTitle').innerHTML,sub:$('oSub').innerHTML,body:$('oBody').innerHTML,go:$('oGo').innerHTML};
 const edEl=$('editor'), ec=$('ec'), eMsg=$('eMsg'), eText=$('eText');
@@ -1116,9 +1238,9 @@ function edValidate(){
   if(edCount('T')!==1) return 'Place exactly one Trophy (T) - it opens the door.';
   const sr=ed.rows.findIndex(r=>r.includes('S')), sc=ed.rows[sr].indexOf('S');
   if(sr===0||ed.rows[sr-1][sc]==='#') return 'The Start needs a free tile above it - the hero is taller than one tile.';
-  if('^~wEU'.includes(ed.rows[sr-1][sc])) return 'Something deadly is right above the Start - the hero would die at once.';
+  if('^~wEUBKF'.includes(ed.rows[sr-1][sc])) return 'Something deadly is right above the Start - the hero would die at once.';
   if(sr<ED_ROWS-1&&'^~w'.includes(ed.rows[sr+1][sc])) return 'The Start is standing on a hazard - move it.';
-  for(let r=0;r<ED_ROWS-1;r++) for(let c=0;c<ed.W;c++) if(ed.rows[r][c]==='E'&&ed.rows[r+1][c]!=='#') return 'Every spider (E) needs a brick directly under it (column '+(c+1)+').';
+  for(let r=0;r<ED_ROWS-1;r++) for(let c=0;c<ed.W;c++) if('EK'.includes(ed.rows[r][c])&&ed.rows[r+1][c]!=='#') return 'Every '+(ed.rows[r][c]==='E'?'spider (E)':'totem (K)')+' needs a brick directly under it (column '+(c+1)+').';
   return '';
 }
 function openEditor(){
