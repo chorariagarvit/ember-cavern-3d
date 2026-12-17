@@ -677,7 +677,7 @@ function checkItems(){
   for(const it of items){
     if(it.taken) continue;
     if(overlap(P.x-0.25,P.y,P.x+0.25,P.y+1.5,it.x-it.r,it.y-it.r,it.x+it.r,it.y+it.r)){
-      it.taken=true; it.m.visible=false; score+=it.pts;
+      it.taken=true; it.m.visible=false; score+=(it.ch==='J'&&P.hadJet)?0:it.pts;
       if(it.ch==='T'){ hasTrophy=true; SFX.trophy(); spawn(it.x,it.y+0.3,0xffd23f,30,7); toast('TROPHY!<br>NOW GO TO THE DOOR',2400); if(door){ door.open=true; door.m.userData.light.intensity=1.4; door.m.userData.panel.material.color.setHex(0x2fe06a); door.m.userData.panel.material.emissive.setHex(0x14803a);} }
       else if(it.ch==='J'){ P.fuel=7; P.hadJet=true; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
       else if(it.ch==='P'){ P.gun=true; P.ammo=Math.max(P.ammo,6); hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('REVOLVER!<br>6 BULLETS - PRESS X TO SHOOT',2400); }
@@ -790,7 +790,7 @@ function frame(now){
   } else if(state==='clear'){
     clearT+=dt;
     if(clearT>2.4){
-      if(customMode){ openEditor(); toast('LEVEL COMPLETE!<br>BACK IN THE EDITOR',2200); }
+      if(customMode){ openEditor(); toast('LEVEL COMPLETE! SCORE '+score+'<br>BACK IN THE EDITOR',2600); }
       else if(lvlIdx+1<LEVELS.length){ loadLevel(lvlIdx+1); enterPlay(); toast('LEVEL '+(lvlIdx+1)+'<br>'+LEVELS[lvlIdx].name,2200); }
       else { state='won'; pauseRequested=false; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!',TAP()+' TO PLAY AGAIN'); }
     }
@@ -803,7 +803,11 @@ function frame(now){
 /* ============================== INPUT ============================== */
 const KEYMAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyX:'fire',KeyZ:'fire',ControlLeft:'fire',ControlRight:'fire',KeyJ:'fire'};
 window.addEventListener('keydown',e=>{
-  if(state==='editor'){ if(e.code==='Escape'){ edSave(); exitEditor(); } return; }
+  if(state==='editor'){
+    if(e.target===eText){ if(e.code==='Escape') eText.blur(); return; }
+    if(e.code==='KeyZ'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); edUndo(); return; }
+    if(e.code==='Escape'){ edAutoSave(); exitEditor(); }
+    return; }
   if(KEYMAP[e.code]||e.code==='Enter'||e.code==='ArrowDown') e.preventDefault();
   initAudio();
   if(e.code==='Escape'||e.code==='KeyP'){ if(state==='paused') resumeGame(); else requestPause(); return; }
@@ -883,7 +887,7 @@ let customMode=false;
 const ED_KEY='emberCavern3D.customLevel', CS=34, ED_ROWS=12, ED_MINW=16, ED_MAXW=120;
 const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['.','Erase','#333344']];
 const VALID='.#^~wSDTGROJPEUA';
-const ed={rows:[],W:40,tool:'#',theme:0,painting:false,erase:false,pan:false};
+const ed={rows:[],W:40,tool:'#',theme:0,painting:false,erase:false,pan:false,last:null,undo:[]};
 const TITLE0={title:$('oTitle').innerHTML,sub:$('oSub').innerHTML,body:$('oBody').innerHTML,go:$('oGo').innerHTML};
 const edEl=$('editor'), ec=$('ec'), eMsg=$('eMsg'), eText=$('eText');
 
@@ -902,6 +906,13 @@ function edLoadRows(lines,theme){
 }
 function edSave(){
   try{ localStorage.setItem(ED_KEY,JSON.stringify({rows:edSerialize(),theme:ed.theme})); return true; }catch(e){ return false; }
+}
+let edSaveWarned=false;
+function edAutoSave(){ if(!edSave()&&!edSaveWarned){ edSaveWarned=true; toast('LEVEL NOT SAVED IN THIS BROWSER<br>USE EXPORT TO KEEP IT',3200); } }
+function edSnap(){ ed.undo.push(edSerialize().join('\n')); if(ed.undo.length>60) ed.undo.shift(); }
+function edUndo(){
+  if(!ed.undo.length){ edMsg('Nothing to undo.'); return; }
+  edLoadRows(ed.undo.pop().split('\n')); edDraw(); edMsg('Undone.');
 }
 function edLoadSaved(){
   try{ const d=JSON.parse(localStorage.getItem(ED_KEY)||'null');
@@ -938,27 +949,36 @@ function edBuildPalette(){
     pal.appendChild(b);
   });
 }
+function edPaintCell(r,c,ch){
+  if(c<0||c>=ed.W||r<0||r>=ED_ROWS||ed.rows[r][c]===ch) return false;
+  if(ch==='S'||ch==='D'||ch==='T') ed.rows.forEach(row=>{ for(let i=0;i<row.length;i++) if(row[i]===ch) row[i]='.'; });
+  ed.rows[r][c]=ch; return true;
+}
 function edPaint(e){
   const rc=ec.getBoundingClientRect();
   const c=Math.floor((e.clientX-rc.left)/rc.width*ed.W), r=Math.floor((e.clientY-rc.top)/rc.height*ED_ROWS);
-  if(c<0||c>=ed.W||r<0||r>=ED_ROWS) return;
-  const ch=ed.erase?'.':ed.tool;
-  if(ed.rows[r][c]===ch) return;
-  if(ch==='S'||ch==='D'||ch==='T') ed.rows.forEach(row=>{ for(let i=0;i<row.length;i++) if(row[i]===ch) row[i]='.'; });
-  ed.rows[r][c]=ch; edDraw();
+  const ch=ed.erase?'.':ed.tool; let changed=false;
+  if(ed.last&&ch!=='S'&&ch!=='D'&&ch!=='T'){          /* fill the cells a fast drag skipped */
+    let [r0,c0]=ed.last; const dr=Math.abs(r-r0), dc=Math.abs(c-c0), sr=r0<r?1:-1, sc=c0<c?1:-1; let err=dc-dr;
+    for(;;){ changed=edPaintCell(r0,c0,ch)||changed; if(r0===r&&c0===c) break; const e2=2*err; if(e2>-dr){ err-=dr; c0+=sc; } if(e2<dc){ err+=dc; r0+=sr; } }
+  } else changed=edPaintCell(r,c,ch);
+  ed.last=[r,c];
+  if(changed) edDraw();
 }
 ec.addEventListener('contextmenu',e=>e.preventDefault());
-ec.addEventListener('pointerdown',e=>{ if(ed.pan) return; ed.painting=true; ed.erase=(e.button===2); try{ec.setPointerCapture(e.pointerId);}catch(_){} edPaint(e); });
+ec.addEventListener('pointerdown',e=>{ if(ed.pan||(e.button!==0&&e.button!==2)) return; edSnap(); ed.last=null; ed.painting=true; ed.erase=(e.button===2); try{ec.setPointerCapture(e.pointerId);}catch(_){} edPaint(e); });
 ec.addEventListener('pointermove',e=>{ if(ed.painting) edPaint(e); });
-ec.addEventListener('pointerup',()=>{ ed.painting=false; });
-ec.addEventListener('pointercancel',()=>{ ed.painting=false; });
+ec.addEventListener('pointerup',()=>{ ed.painting=false; ed.last=null; });
+ec.addEventListener('pointercancel',()=>{ ed.painting=false; ed.last=null; });
 
 function edResize(d){
   const nw=Math.max(ED_MINW,Math.min(ED_MAXW,ed.W+d));
   if(nw===ed.W) return;
+  edSnap();
   ed.rows.forEach((row,r)=>{ if(nw<row.length) row.length=nw; else while(row.length<nw) row.push(r===ED_ROWS-1?'#':'.'); });
   ed.W=nw; edDraw();
-  ['S','D','T'].forEach(k=>{ if(!edCount(k)) edMsg('Note: a '+({S:'Start',D:'Door',T:'Trophy'})[k]+' was cut off - place it again.'); });
+  const lost=['S','D','T'].filter(k=>!edCount(k)).map(k=>({S:'Start',D:'Door',T:'Trophy'})[k]);
+  edMsg(lost.length?'Cut off: '+lost.join(', ')+' - place '+(lost.length>1?'them':'it')+' again (or UNDO).':'');
 }
 function edValidate(){
   if(edCount('S')!==1) return 'Place exactly one Start (S).';
@@ -966,6 +986,9 @@ function edValidate(){
   if(edCount('T')!==1) return 'Place exactly one Trophy (T) - it opens the door.';
   const sr=ed.rows.findIndex(r=>r.includes('S')), sc=ed.rows[sr].indexOf('S');
   if(sr===0||ed.rows[sr-1][sc]==='#') return 'The Start needs a free tile above it - the hero is taller than one tile.';
+  if('^~wEU'.includes(ed.rows[sr-1][sc])) return 'Something deadly is right above the Start - the hero would die at once.';
+  if(sr<ED_ROWS-1&&'^~w'.includes(ed.rows[sr+1][sc])) return 'The Start is standing on a hazard - move it.';
+  for(let r=0;r<ED_ROWS-1;r++) for(let c=0;c<ed.W;c++) if(ed.rows[r][c]==='E'&&ed.rows[r+1][c]!=='#') return 'Every spider (E) needs a brick directly under it (column '+(c+1)+').';
   return '';
 }
 function openEditor(){
@@ -982,7 +1005,7 @@ function playCustom(fromMenu){
   if(fromMenu){ if(!ed.rows.length && !edLoadSaved()){ openEditor(); toast('NO SAVED LEVEL YET<br>BUILD ONE!',2200); return; } }
   const err=edValidate();
   if(err){ if(state!=='editor') openEditor(); edMsg(err); return; }
-  edSave();
+  edAutoSave();
   edEl.style.display='none'; hideOverlay(); initAudio();
   customMode=true; pauseRequested=false; score=0; lives=3;
   loadLevel(0,{name:'CUSTOM LEVEL',theme:LEVELS[Math.max(0,Math.min(2,ed.theme|0))].theme,grid:edSerialize()});
@@ -996,22 +1019,32 @@ $('eW+').addEventListener('click',()=>edResize(4));
 $('eTheme').addEventListener('change',e=>{ ed.theme=+e.target.value; });
 $('ePlay').addEventListener('click',()=>playCustom(false));
 $('eSave').addEventListener('click',()=>edMsg(edSave()?'Saved in this browser.':'Could not save here - use EXPORT to keep your level.'));
-$('eClear').addEventListener('click',()=>{ edBlank(ed.W); edDraw(); edMsg('Cleared.'); });
-$('eExit').addEventListener('click',()=>{ edSave(); exitEditor(); });
-$('eBack').addEventListener('click',()=>{ edSave(); exitEditor(); });
+let clearArmed=0;
+$('eClear').addEventListener('click',()=>{
+  const b=$('eClear');
+  if(!clearArmed){ clearArmed=setTimeout(()=>{ clearArmed=0; b.textContent='CLEAR'; },3000); b.textContent='CLICK AGAIN TO CLEAR'; return; }
+  clearTimeout(clearArmed); clearArmed=0; b.textContent='CLEAR';
+  edSnap(); edBlank(ed.W); edDraw(); edMsg('Cleared. UNDO brings it back.'); });
+$('eUndo').addEventListener('click',edUndo);
+$('eExit').addEventListener('click',()=>{ edAutoSave(); exitEditor(); });
+$('eBack').addEventListener('click',()=>{ edAutoSave(); exitEditor(); });
 $('eExport').addEventListener('click',()=>{
   eText.value='THEME:'+ed.theme+'\n'+edSerialize().join('\n'); eText.select();
   let ok=false; try{ navigator.clipboard.writeText(eText.value).then(()=>edMsg('Level text copied. Keep it somewhere safe!'),()=>edMsg('Level text is in the box below - copy it.')); ok=true; }catch(e){}
   if(!ok) edMsg('Level text is in the box below - copy it.');
 });
 $('eImport').addEventListener('click',()=>{
-  let lines=eText.value.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length), theme=ed.theme;
-  if(lines.length&&/^THEME:/i.test(lines[0])){ theme=Math.max(0,Math.min(2,parseInt(lines[0].slice(6))||0)); lines.shift(); }
-  if(lines.length!==ED_ROWS){ edMsg('Import needs exactly '+ED_ROWS+' rows of text (found '+lines.length+').'); return; }
+  let raw=eText.value.replace(/\t/g,'    ').split(/\r?\n/), theme=ed.theme;
+  while(raw.length&&raw[0]==='') raw.shift(); while(raw.length&&raw[raw.length-1]==='') raw.pop();   /* rows of spaces still count */
+  if(raw.length&&/^\s*THEME:/i.test(raw[0])){ theme=Math.max(0,Math.min(2,parseInt(raw[0].trim().slice(6))||0)); raw.shift(); }
+  let lines=raw.map(l=>l.trim()).filter(l=>l.length);
+  if(lines.length!==ED_ROWS&&raw.length===ED_ROWS) lines=raw.map(l=>l.replace(/\s+$/,'').replace(/ /g,'.'));   /* spaces used for empty cells */
+  lines=lines.map(l=>l.replace(/W/g,'w'));
+  if(lines.length!==ED_ROWS){ edMsg('Import needs exactly '+ED_ROWS+' rows of text (found '+lines.length+'). Use . for empty cells.'); return; }
   for(const l of lines) for(const ch of l) if(VALID.indexOf(ch)<0){ edMsg('Unknown character "'+ch+'" in the level text.'); return; }
   const w=Math.max(...lines.map(l=>l.length));
   if(w<ED_MINW||w>ED_MAXW){ edMsg('Level width must be between '+ED_MINW+' and '+ED_MAXW+'.'); return; }
-  edLoadRows(lines,theme); edDraw(); edMsg('Imported.');
+  edSnap(); edLoadRows(lines,theme); edDraw(); edMsg('Imported. UNDO goes back.');
 });
 
 /* title-screen buttons */
