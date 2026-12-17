@@ -402,9 +402,9 @@ const toastEl=$('toast'); let toastTimer=0;
 function toast(msg,ms){ toastEl.innerHTML=msg; toastEl.style.opacity=1; clearTimeout(toastTimer); toastTimer=setTimeout(()=>toastEl.style.opacity=0,ms||1800); }
 function updateHud(){
   hud.score.textContent=String(score).padStart(6,'0');
-  hud.level.textContent=customMode?'CUSTOM':(lvlIdx+1)+' / '+LEVELS.length;
+  hud.level.textContent=customMode?'CUSTOM':state==='interlude'?'\u2192 '+(interNext+1)+' / '+LEVELS.length:(lvlIdx+1)+' / '+LEVELS.length;
   hud.lives.textContent=lives;
-  hud.trophy.innerHTML=hasTrophy?'TROPHY: <b class="ok">GOT IT - GO TO THE DOOR!</b>':'TROPHY: <b>NOT YET</b>';
+  hud.trophy.innerHTML=state==='interlude'?'<b class="ok">BONUS TUNNEL</b>':hasTrophy?'TROPHY: <b class="ok">GOT IT - GO TO THE DOOR!</b>':'TROPHY: <b>NOT YET</b>';
   hud.gun.style.display=P.gun?'block':'none';
   if(P.gun){ const n=P.ammo, pips='●'.repeat(n)+'○'.repeat(Math.max(0,6-n)); hud.gun.innerHTML='<b>AMMO</b> <span style="letter-spacing:2px">'+pips+'</span> '+(n>6?n:'')+' [X]'; }
   hud.fuelwrap.style.display=P.fuel>0?'flex':'none';
@@ -422,9 +422,10 @@ function updateFuelHud(){
   hud.fuel.style.opacity=pct<20?(0.55+0.45*Math.abs(Math.sin(time*8))).toFixed(2):'1';
 }
 
-const ov=$('overlay');
+const ov=$('overlay'); let overlayShownAt=0;
 function showOverlay(title,sub,body,go){
   $('oTitle').innerHTML=title; $('oSub').innerHTML=sub; $('oBody').innerHTML=body; $('oGo').innerHTML=go; ov.style.display='flex'; refreshMenu();
+  overlayShownAt=performance.now(); $('oNew').style.display=state==='over'?'':'none';
 }
 function hideOverlay(){ ov.style.display='none'; }
 
@@ -635,7 +636,7 @@ let interNext=-1, interT=0, interJumped=false;
 function startInterlude(next){
   interNext=next; interT=0; interJumped=false;
   loadLevel(lvlIdx,{name:'',theme:LEVELS[next].theme,grid:INTER_GRID});
-  state='interlude';
+  state='interlude'; updateHud();
   toast('LEVEL '+(next)+' CLEAR!<br>NEXT: LEVEL '+(next+1)+' - '+LEVELS[next].name,3000);
 }
 function updateInterlude(dt){
@@ -646,15 +647,15 @@ function updateInterlude(dt){
   if(interT>3.4||P.x>INTER_GRID[0].length-3) endInterlude();
 }
 function endInterlude(){
-  input.right=false; const next=interNext; interNext=-1;
-  loadLevel(next); enterPlay(); toast('LEVEL '+(next+1)+'<br>'+LEVELS[next].name,2200);
+  Object.keys(input).forEach(k=>input[k]=false); const next=interNext; interNext=-1;
+  loadLevel(next); enterPlay(); padSync();             /* fingers still on the pad keep working */ toast('LEVEL '+(next+1)+'<br>'+LEVELS[next].name,2200);
 }
 /* back to play after an animation; a pause asked for during the animation happens now */
 function enterPlay(){ state='play'; if(pauseRequested){ pauseRequested=false; pauseGame(); } }
-function requestPause(){ if(state==='play') pauseGame(); else if(state==='dying'||state==='clear'||state==='interlude'){ pauseRequested=true; toast('PAUSING...',900); } }
+function requestPause(){ if(state==='play'||state==='interlude') pauseGame(); else if(state==='dying'||state==='clear'){ pauseRequested=true; toast('PAUSING...',900); } }
 
 function startGame(n){
-  n=n||0; initAudio(); customMode=false; pauseRequested=false; score=0; lives=3; loadLevel(n); state='play'; hideOverlay(); toast('LEVEL '+(n+1)+'<br>'+LEVELS[n].name,2200);
+  n=n||0; if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); initAudio(); customMode=false; pauseRequested=false; score=0; lives=3; loadLevel(n); state='play'; hideOverlay(); toast('LEVEL '+(n+1)+'<br>'+LEVELS[n].name,2200);
 }
 
 /* ============================== GAMEPLAY ============================== */
@@ -851,7 +852,7 @@ function frame(now){
     if(dieT>1.4){
       if(lives>0){ restartLevel(); }
       else if(customMode){ openEditor(); toast('OUT OF LIVES<br>BACK IN THE EDITOR',2200); }
-      else { state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY'); }
+      else { state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY LEVEL '+(lvlIdx+1)); }
     }
   } else if(state==='interlude'){
     updateInterlude(dt);
@@ -876,14 +877,25 @@ window.addEventListener('keydown',e=>{
     if(e.code==='KeyZ'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); edUndo(); return; }
     if(e.code==='Escape'){ edAutoSave(); exitEditor(); }
     return; }
+  const menuUp=state==='title'||state==='over'||state==='won'||state==='paused';
+  const enterOrSpace=e.code==='Enter'||e.code==='Space';
+  /* a keyboard-focused menu button handles its own Enter/Space */
+  if(menuUp&&enterOrSpace&&e.target&&e.target.closest&&e.target.closest('button')) return;
   if(KEYMAP[e.code]||e.code==='Enter'||e.code==='ArrowDown') e.preventDefault();
   initAudio();
+  /* a held key's auto-repeat must not toggle menus, mute, or skip screens */
+  if(e.repeat&&(enterOrSpace||e.code==='Escape'||e.code==='KeyP'||e.code==='KeyM'||e.code==='KeyE'||e.code==='KeyC'||e.code==='KeyN')&&state!=='play'&&state!=='dying'&&state!=='clear') return;
+  if(e.repeat&&(e.code==='Escape'||e.code==='KeyP'||e.code==='KeyM')) return;
   if(e.code==='Escape'||e.code==='KeyP'){ if(state==='paused') resumeGame(); else requestPause(); return; }
-  if(e.code==='KeyE'&&(state==='title'||state==='over'||state==='won')){ openEditor(); return; }
-  if(e.code==='KeyC'&&(state==='title'||state==='over'||state==='won')){ playCustom(true); return; }
+  const endReady=performance.now()-overlayShownAt>600;     /* end screens ignore keys for a moment */
+  if(e.code==='KeyE'&&(state==='title'||((state==='over'||state==='won')&&endReady))){ openEditor(); return; }
+  if(e.code==='KeyC'&&(state==='title'||((state==='over'||state==='won')&&endReady))){ playCustom(true); return; }
+  if(e.code==='KeyN'&&state==='over'&&endReady){ startGame(0); return; }
   if(e.code==='KeyM'){ muted=!muted; Store.data.muted=muted; Store.save(); toast(muted?'SOUND OFF':'SOUND ON',900); return; }
-  if((e.code==='Enter'||e.code==='Space')&&(state==='title'||state==='over'||state==='won')){ startGame(); return; }
-  if(state==='interlude'&&(e.code==='Enter'||e.code==='Space')){ endInterlude(); return; }   /* skip the walk */
+  if(enterOrSpace&&state==='title'){ startGame(); return; }
+  if(enterOrSpace&&state==='over'){ if(endReady) startGame(lvlIdx); return; }   /* retry the level you lost on */
+  if(enterOrSpace&&state==='won'){ if(endReady) startGame(); return; }
+  if(state==='interlude'&&enterOrSpace){ if(interT>0.4) endInterlude(); return; }   /* skip the walk */
   const k=KEYMAP[e.code]; if(!k) return;
   if(state!=='play'&&state!=='dying'&&state!=='clear') return;
   if(k==='jump'&&!input.jump&&state==='play') P.jbuf=0.12;
@@ -891,7 +903,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{ const k=KEYMAP[e.code]; if(k) input[k]=false; });
 window.addEventListener('blur',()=>{ input.left=input.right=input.jump=input.fire=false; requestPause(); });
-ov.addEventListener('click',e=>{ if(e.target&&e.target.closest&&e.target.closest('button,#oLevels')) return; initAudio(); if(state==='title'||state==='over'||state==='won') startGame(); });
+ov.addEventListener('click',e=>{ if(e.target&&e.target.closest&&e.target.closest('button,#oLevels')) return; initAudio();
+  if(state==='title') startGame(); else if((state==='over'||state==='won')&&performance.now()-overlayShownAt>600) startGame(state==='over'?lvlIdx:0); });
 
 /* touch buttons */
 /* Each finger holds one button. A finger can slide from one button to another (e.g. left to right). */
@@ -913,7 +926,7 @@ for(const id in PAD){
   const b=$(id);
   b.addEventListener('pointerdown',e=>{ e.preventDefault(); initAudio();
     try{ b.releasePointerCapture(e.pointerId); }catch(_){}      /* let the finger move to other buttons */
-    if(state==='interlude'){ endInterlude(); return; }
+    if(state==='interlude'&&interT>0.4) endInterlude();
     padFingers.set(e.pointerId,PAD[id]); padSync(); });
 }
 window.addEventListener('pointermove',e=>{
@@ -1118,8 +1131,9 @@ $('eImport').addEventListener('click',()=>{
 });
 
 /* title-screen buttons */
-['oEdit','oCustom','oReset'].forEach(id=>$(id).addEventListener('pointerdown',e=>e.stopPropagation()));
+['oNew','oEdit','oCustom','oReset'].forEach(id=>$(id).addEventListener('pointerdown',e=>e.stopPropagation()));
 $('oEdit').addEventListener('click',()=>{ initAudio(); openEditor(); });
+$('oNew').addEventListener('click',()=>{ initAudio(); startGame(0); });
 $('oCustom').addEventListener('click',()=>{ initAudio(); playCustom(true); });
 let resetArmed=0;
 $('oReset').addEventListener('click',()=>{
@@ -1130,17 +1144,21 @@ $('oReset').addEventListener('click',()=>{
 
 /* ============================== PAUSE / MAIN MENU ============================== */
 const pauseEl=$('pause');
+let pausedFrom='play';
 function pauseGame(){
-  if(state!=='play') return;
-  state='paused'; Object.keys(input).forEach(k=>input[k]=false);
+  if(state!=='play'&&state!=='interlude') return;
+  pausedFrom=state; state='paused'; Object.keys(input).forEach(k=>input[k]=false);
   $('pEditor').style.display=customMode?'':'none';
   pauseEl.style.display='flex';
+  try{ $('pResume').focus(); }catch(_){}
 }
 function resumeGame(){
   if(state!=='paused') return;
-  pauseEl.style.display='none'; P.jbuf=0; Object.keys(input).forEach(k=>input[k]=false); state='play';
+  pauseEl.style.display='none'; P.jbuf=0; Object.keys(input).forEach(k=>input[k]=false); state=pausedFrom; pausedFrom='play';
+  if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
 }
 function goMainMenu(){
+  pausedFrom='play'; interNext=-1;
   pauseRequested=false; pauseEl.style.display='none'; recordProgress(false);       /* keeps the high score; unlocked levels are already saved */
   customMode=false; loadLevel(0); state='title';
   showOverlay(TITLE0.title,TITLE0.sub,TITLE0.body,TITLE0.go);

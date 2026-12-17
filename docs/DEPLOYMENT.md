@@ -53,7 +53,7 @@ Open the browser DevTools console: there should be no red errors. Press Enter on
 
 **Shipping an update later.** Returning players have the old files cached by the service worker. Every time you change any site file:
 
-1. Open `sw.js` and increase the number in the cache name, e.g. `const CACHE = 'embercavern-v7';` becomes `'embercavern-v8'`.
+1. Open `sw.js` and increase the number in the cache name, e.g. `const CACHE = 'embercavern-v8';` becomes `'embercavern-v9'`.
 2. Deploy as usual.
 
 Players get the new version the next time they open the game (the old cache is deleted when the new service worker activates; a second reload may be needed to see it).
