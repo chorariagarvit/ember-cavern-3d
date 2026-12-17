@@ -16,10 +16,10 @@ ES modules are not used, but the service worker and font loading need a web serv
 |---|---|
 | Move | ← → / A D |
 | Jump (hold with jetpack to fly) | ↑ / W / Space |
-| Shoot (revolver: 6 bullets; ammo boxes add 6, max 12) | X / Z / Ctrl |
+| Shoot (revolver: 6 bullets; ammo boxes add 6, max 12) | X / Z / J / Ctrl |
 | Mute | M |
 | Pause / back to main menu | Esc or P (or the MENU button) |
-| Level editor / play saved custom level | E / C (title screen) |
+| Level editor / play saved custom level | E / C (title, game-over or win screen) |
 
 Touch devices get on-screen buttons automatically.
 
@@ -29,7 +29,7 @@ Touch devices get on-screen buttons automatically.
 | `emberCavern3D.v1` | high score, levels unlocked, sound on/off |
 | `emberCavern3D.customLevel` | the level you built in the editor |
 
-"RESET PROGRESS" on the title screen clears the first key. Use the editor's EXPORT / IMPORT to move a custom level between browsers.
+"RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score and unlocked levels; the sound setting and your custom level are kept. Use the editor's EXPORT / IMPORT to move a custom level between browsers.
 
 ## Levels
 Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`), so each level is identical every time, and get longer and harder (more pits, flying UFOs, gap jumps, taller towers, extra spiders). Clearing a level unlocks the next one.
@@ -47,7 +47,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v2`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v5` → `embercavern-v6`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup

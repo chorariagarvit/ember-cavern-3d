@@ -49,10 +49,12 @@ Open the browser DevTools console: there should be no red errors. Press Enter on
 
 **Shipping an update later.** Returning players have the old files cached by the service worker. Every time you change any site file:
 
-1. Open `sw.js` and bump the cache name, e.g. `const CACHE = 'embercavern-v1';` becomes `'embercavern-v2'`.
+1. Open `sw.js` and increase the number in the cache name, e.g. `const CACHE = 'embercavern-v5';` becomes `'embercavern-v6'`.
 2. Deploy as usual.
 
 Players get the new version the next time they open the game (the old cache is deleted when the new service worker activates; a second reload may be needed to see it).
+
+**Serve the code with `no-cache`.** The new service worker fetches files through the browser's normal HTTP cache. If `js/` and `css/` were served with a long `max-age`, a returning player could get the new cache name filled with the *old* `game.js` and `style.css` for up to that long after a deploy (a CloudFront invalidation does not clear browser caches). The examples below therefore use `Cache-Control: no-cache` for the code and HTML; the service worker already provides the offline copy, so nothing is lost. Only the font, which never changes, gets a long cache.
 
 **Player saves are safe across updates.** High score, unlocked levels, sound setting and the editor level live in the player's browser `localStorage` (keys `emberCavern3D.v1` and `emberCavern3D.customLevel`). They are per browser and per domain: moving the site to a new domain starts everyone with a fresh save.
 
@@ -161,6 +163,9 @@ netlify deploy --dir=. --prod     # production deploy
 Create a file named `_headers` in the repo root (Netlify reads it automatically):
 
 ```
+/
+  Cache-Control: no-cache
+
 /sw.js
   Cache-Control: no-cache
 
@@ -168,7 +173,10 @@ Create a file named `_headers` in the repo root (Netlify reads it automatically)
   Cache-Control: no-cache
 
 /js/*
-  Cache-Control: public, max-age=3600
+  Cache-Control: no-cache
+
+/css/*
+  Cache-Control: no-cache
 
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
@@ -208,10 +216,19 @@ The first run creates the project. Re-run the same command to update. (Run it fr
 Add a `_headers` file in the repo root, same syntax as Netlify:
 
 ```
+/
+  Cache-Control: no-cache
+
 /sw.js
   Cache-Control: no-cache
 
 /index.html
+  Cache-Control: no-cache
+
+/js/*
+  Cache-Control: no-cache
+
+/css/*
   Cache-Control: no-cache
 ```
 
@@ -253,7 +270,10 @@ Create `vercel.json` in the repo root:
 {
   "headers": [
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-    { "source": "/index.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    { "source": "/", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/index.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/js/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/css/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }
 ```
@@ -292,11 +312,12 @@ Keep **all public access blocked**. CloudFront will read the bucket through a si
 Run from the project folder:
 
 ```bash
-# 1) everything, with a default 1-hour cache
+# 1) everything, revalidated on each visit (see "Serve the code with no-cache" above)
 aws s3 sync . "s3://$BUCKET" --delete \
   --exclude ".git/*" --exclude ".github/*" --exclude "docs/*" \
-  --exclude "README.md" --exclude ".gitignore" \
-  --cache-control "public, max-age=3600"
+  --exclude "README.md" --exclude ".gitignore" --exclude "*.DS_Store" \
+  --exclude "_headers" --exclude "vercel.json" --exclude "node_modules/*" \
+  --cache-control "no-cache"
 
 # 2) files that must always be revalidated (so updates reach players)
 aws s3 cp index.html "s3://$BUCKET/index.html" \
@@ -367,10 +388,12 @@ Wait for the distribution status to change from *Deploying* to *Enabled* (a few 
 # after changing files (remember to bump CACHE in sw.js)
 aws s3 sync . "s3://$BUCKET" --delete \
   --exclude ".git/*" --exclude ".github/*" --exclude "docs/*" \
-  --exclude "README.md" --exclude ".gitignore" \
-  --cache-control "public, max-age=3600"
+  --exclude "README.md" --exclude ".gitignore" --exclude "*.DS_Store" \
+  --exclude "_headers" --exclude "vercel.json" --exclude "node_modules/*" \
+  --cache-control "no-cache"
 aws s3 cp index.html "s3://$BUCKET/index.html" --cache-control "no-cache" --content-type "text/html; charset=utf-8"
 aws s3 cp sw.js "s3://$BUCKET/sw.js" --cache-control "no-cache" --content-type "application/javascript"
+# if you changed manifest.webmanifest, icon.svg or the font, also re-run the step 3) `aws s3 cp ... --content-type` commands from Step 2
 
 aws cloudfront create-invalidation --distribution-id DISTRIBUTION_ID \
   --paths "/index.html" "/sw.js" "/js/*" "/css/*" "/manifest.webmanifest"
@@ -398,7 +421,7 @@ X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
 ```
 
-`'unsafe-inline'` for styles is needed because the level editor sets a few inline styles. Remove `frame-ancestors 'none'` if you want other sites to be able to embed the game in an iframe.
+`'unsafe-inline'` for styles is needed because `index.html` and the game's HUD and editor use inline `style` attributes. Remove `frame-ancestors 'none'` if you want other sites to be able to embed the game in an iframe.
 
 On Netlify and Cloudflare Pages add these lines under a `/*` block in `_headers`; on Vercel use `vercel.json`; on CloudFront attach a **response headers policy** to the distribution. GitHub Pages does not allow custom headers.
 
@@ -410,7 +433,7 @@ Open the live URL and check:
 
 1. **Title screen** shows "EMBER CAVERN 3D" in the pixel font (font file loaded).
 2. **Enter** starts level 1; arrow keys and Space move and jump; no red errors in the DevTools console.
-3. **Saves work:** clear a level or collect gems, reload, and the title screen still shows your high score and unlocked levels.
+3. **Saves work:** clear level 1 (or collect some gems, then choose MAIN MENU from the pause menu), reload, and the title screen still shows your high score and unlocked levels.
 4. **Offline cache:** DevTools → **Application → Service Workers** shows `sw.js` as activated. Tick **Offline** and reload: the game should still load.
 5. **Installable:** in Chrome the address bar shows an install icon (the manifest and icon are valid).
 
