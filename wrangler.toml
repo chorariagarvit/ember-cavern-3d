@@ -12,4 +12,4 @@ PUBLIC_URL = "https://gravitysolutions.in/ember-cavern"
 [[d1_databases]]
 binding = "DB"
 database_name = "ember-cavern"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "2e7606e7-34db-4e0d-99bd-8ba3c64ca910"
