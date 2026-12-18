@@ -670,12 +670,13 @@ function patrolRange(rows,r,c,kind){
 }
 function loadLevel(n,custom){
   lvlIdx=n; const L=custom||LEVELS[n], rows=L.grid; H=rows.length; W=rows[0].length;
+  clearEnemyShots();                                  /* free shots/beams first, so disposeGroup never frees them twice */
   if(levelGroup){ scene.remove(levelGroup); disposeGroup(levelGroup); }
   levelGroup=new THREE.Group(); scene.add(levelGroup);
   const th=L.theme;
   scene.background=new THREE.Color(th.bg); scene.fog=new THREE.Fog(th.bg,22,60);
   ambient.color.setHex(th.amb); keyLight.color.setHex(th.key);
-  doorLight.intensity=0; clearEnemyShots(); solidGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; door=null; hasTrophy=false; doorMsgCd=0;
+  doorLight.intensity=0; solidGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; door=null; hasTrophy=false; doorMsgCd=0;
   /* tiles */
   const tiles=[];
   for(let r=0;r<H;r++){ solidGrid.push([]); for(let c=0;c<W;c++){ const s=rows[r][c]==='#'; solidGrid[r].push(s); if(s) tiles.push([c,H-1-r]); } }
@@ -1001,7 +1002,7 @@ function checkDoor(dt){
 }
 
 /* ============================== ANIMATION / RENDER ============================== */
-let camSnap=true, camX=0, camY=6;
+let camSnap=true, camX=0, camY=6, camD=0;
 function animateWorld(dt){
   time+=dt;
   for(const it of items){ if(it.taken) continue; it.m.rotation.y+=dt*2.2; it.m.position.y=it.baseY+Math.sin(time*3+it.ph)*0.07; }
@@ -1067,10 +1068,10 @@ function updateCamera(dt){
   let tx=P.x; const minX=Math.min(W/2,halfW-1), maxX=Math.max(W/2,W-halfW+1);
   tx=Math.max(minX,Math.min(maxX,tx));
   const ty=H/2+0.4+(P.y-H/2)*0.22-(document.body.classList.contains('touch')?0.7:0);
-  if(camSnap){ camX=tx; camY=ty; camSnap=false; }
-  else { const k=1-Math.pow(0.0015,dt); camX+=(tx-camX)*k; camY+=(ty-camY)*k; }
-  camera.position.set(camX,camY+1.4,d);
-  if(scene.fog){ scene.fog.near=d+4; scene.fog.far=d+42; }      /* same look on portrait phones as on landscape */
+  if(camSnap||!camD){ camX=tx; camY=ty; camD=d; camSnap=false; }
+  else { const k=1-Math.pow(0.0015,dt); camX+=(tx-camX)*k; camY+=(ty-camY)*k; camD+=(d-camD)*(1-Math.pow(0.02,dt)); }   /* zoom changes ease in */
+  camera.position.set(camX,camY+1.4,camD);
+  if(scene.fog){ scene.fog.near=camD+4; scene.fog.far=camD+42; }      /* same look on portrait phones as on landscape */
   camera.lookAt(camX,camY,0);
 }
 
@@ -1091,6 +1092,7 @@ function frame(now){
     /* physics runs in fixed 1/120 s steps, so jumps, jetpack and timing windows are the same on every screen */
     physAcc=Math.min(physAcc+dt,0.1);
     while(physAcc>=STEP){ physAcc-=STEP;
+      P.px=P.x; P.py=P.y; for(const e of enemies){ e.px=e.x; e.py=e.y; }    /* remember where things were, for smooth drawing */
       if(state==='play') stepPlay(STEP); else if(state==='interlude') updateInterlude(STEP); else { physAcc=0; break; } }
   } else if(state==='dying'){
     dieT+=dt; P.vy-=GRAV*dt; P.y+=P.vy*dt; updateBullets(dt);
@@ -1107,10 +1109,15 @@ function frame(now){
       else { state='won'; pauseRequested=false; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!',TAP()+' TO PLAY AGAIN'); }
     }
   }
+  /* draw positions blended between the last two physics steps, so 144 Hz screens move smoothly */
+  const blend=(state==='play'||state==='interlude')?physAcc/STEP:1, saved=[];
+  const lerpTo=(o,px,py)=>{ if(px===undefined||Math.abs(o.x-px)>1||Math.abs(o.y-py)>1) return; saved.push([o,o.x,o.y]); o.x=px+(o.x-px)*blend; o.y=py+(o.y-py)*blend; };
+  if(blend<1){ lerpTo(P,P.px,P.py); for(const e of enemies) if(e.alive) lerpTo(e,e.px,e.py); }
   if(state!=='paused'){ animateWorld(dt); updateParts(dt); }       /* monsters must not jump ahead after a pause */
   updateFuelHud();
   if(state==='editor') return;                                    /* the editor covers the whole screen */
   if(state!=='paused'&&(state!=='title'||levelGroup)){ animateHero(dt); updateCamera(dt); }
+  for(const [o,x,y] of saved){ o.x=x; o.y=y; }                     /* back to the real physics positions */
   if(state==='title'||state==='over'||state==='won'||state==='paused'){ menuRenderT-=dt; if(menuRenderT>0) return; menuRenderT=0.1; }   /* ~10 fps behind menus */
   renderer.render(scene,camera);
 }
@@ -1187,7 +1194,10 @@ if(coarse||(!window.matchMedia&&('ontouchstart' in window||navigator.maxTouchPoi
   enableTouch();
   $('oBody').innerHTML='Grab the <b style="color:#ffd23f">TROPHY</b>, then reach the <b style="color:#6dff8a">EXIT DOOR</b>.<br>Collect gems. Avoid fire, water, weeds and monsters.<br><br><b>&#9664; &#9654;</b> move &nbsp; <b>&#9650;</b> jump (hold to fly with the jetpack) &nbsp; <b>&#10040;</b> shoot &nbsp; <b>MENU</b> pause';
   $('oGo').innerHTML='TAP TO START';
-} else window.addEventListener('touchstart',enableTouch,{once:true,passive:true});
+} else {
+  window.addEventListener('touchstart',enableTouch,{passive:true});
+  window.addEventListener('keydown',()=>{ if(document.body.classList.contains('touch')) document.body.classList.remove('touch'); });   /* back to the keyboard */
+}
 const TAP=()=>document.body.classList.contains('touch')?'TAP':'PRESS ENTER OR CLICK';
 let saveWarned=false, padShown=false;
 
