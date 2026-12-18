@@ -9,15 +9,19 @@
      POST   logout      end this session
      DELETE account     delete the player's account, sessions and progress
 
-   What is stored: the provider name, a salted hash of the provider's account number, session-token hashes
-   and the progress (best score, levels unlocked, stars). No email address, no name, no profile picture.
-   Google is asked only for "openid" (an account number); GitHub is asked for no extra permissions. */
+     PUT    profile     {nickname, updatesOptIn} - the player's chosen nickname and email-updates choice
+
+   What is stored: the provider name, a salted hash of the provider's account number, session-token hashes,
+   the progress (best score, levels unlocked, stars), the nickname the player picks, and:
+     Google: display name and verified email address (scopes openid email profile)
+     GitHub: public username (no extra permissions; no email)
+   The email is used for game updates only when the player ticks the (unticked by default) updates box. */
 
 const SESSION_DAYS = 90, MAX_BODY = 4096, LEVELS = 50, WRITE_GAP = 2;   /* seconds between saves per player */
 const enc = new TextEncoder();
 
 const PROVIDERS = {
-  google: { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'openid' },
+  google: { auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', scope: 'openid email profile' },
   github: { auth: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token', scope: '' }
 };
 
@@ -58,10 +62,27 @@ function merge(a, b) {   /* never lose anything: best score, most levels, every 
   return { best: Math.max(a.best, b.best), unlocked: Math.max(a.unlocked, b.unlocked), stars };
 }
 
+/* ---------- nicknames ---------- */
+const NICK_RE = /^[A-Za-z0-9][A-Za-z0-9 _.-]{1,14}[A-Za-z0-9]$/;   /* 3-16 chars, letters/digits, inner space _ . - */
+const RESERVED = ['admin', 'administrator', 'moderator', 'mod', 'support', 'staff', 'system', 'official', 'gravity solutions', 'ember cavern', 'null', 'undefined'];
+function nickError(n) {
+  if (typeof n !== 'string') return 'Pick a nickname.';
+  n = n.trim().replace(/\s+/g, ' ');
+  if (!NICK_RE.test(n)) return 'Nicknames are 3-16 letters or numbers (spaces, _ . - allowed inside).';
+  if (RESERVED.includes(n.toLowerCase())) return 'That nickname is reserved - try another.';
+  return '';
+}
+function suggestNick(name) {   /* a starting point from the Google name or GitHub username; the player can change it */
+  if (!name) return null;
+  let n = String(name).normalize('NFKD').replace(/[^A-Za-z0-9 _.-]/g, '').trim().replace(/\s+/g, ' ').slice(0, 16).trim();
+  n = n.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+  return nickError(n) ? null : n;
+}
+
 /* ---------- sessions ---------- */
 async function currentUser(req, env) {
   const t = getCookie(req, 'ec_sess'); if (!t || t.length > 100) return null;
-  return await env.DB.prepare('SELECT s.user_id AS id, u.provider AS provider FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+  return await env.DB.prepare('SELECT s.user_id AS id, u.provider AS provider, u.nickname AS nickname, u.provider_name AS providerName, u.email AS email, u.updates_opt_in AS optIn FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(await sha256hex(t), now()).first();
 }
 const sameOrigin = (req, env) => { const o = req.headers.get('origin'); return !o || o === new URL(req.url).origin || o === publicBase(req, env).origin; };
@@ -91,13 +112,15 @@ async function providerSubject(provider, code, verifier, redirectUri, env) {
     let part = tok.id_token.split('.')[1] || ''; part = part.replace(/-/g, '+').replace(/_/g, '/'); while (part.length % 4) part += '=';
     const claims = JSON.parse(atob(part));
     if (claims.aud !== id || !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss) || !(claims.exp > now())) return null;
-    return claims.sub ? String(claims.sub) : null;
+    if (!claims.sub) return null;
+    const email = claims.email && claims.email_verified === true ? String(claims.email).slice(0, 254).toLowerCase() : null;
+    return { subject: String(claims.sub), name: claims.name ? String(claims.name).slice(0, 80) : null, email };
   }
   if (!tok.access_token) return null;
   const ur = await fetch('https://api.github.com/user', { headers: { authorization: 'Bearer ' + tok.access_token, accept: 'application/vnd.github+json', 'user-agent': 'ember-cavern-3d' } });
   if (!ur.ok) return null;
   const u = await ur.json();
-  return u && u.id ? String(u.id) : null;   /* only the account number is used; nothing else is kept */
+  return u && u.id ? { subject: String(u.id), name: u.login ? String(u.login).slice(0, 39) : null, email: null } : null;   /* GitHub: public username only */
 }
 
 async function authCallback(provider, req, env) {
@@ -105,11 +128,14 @@ async function authCallback(provider, req, env) {
   const [state, verifier] = (getCookie(req, 'ec_oauth') || '').split('.');
   const code = url.searchParams.get('code');
   if (!PROVIDERS[provider] || !state || !verifier || !code || url.searchParams.get('state') !== state) return redirect(home + '#signin=failed', [clearState]);
-  let subject = null;
-  try { subject = await providerSubject(provider, code, verifier, `${home}api/auth/${provider}/callback`, env); } catch (e) { subject = null; }
-  if (!subject) return redirect(home + '#signin=failed', [clearState]);
-  const t = now(), key = await sha256hex(provider + ':' + subject + ':' + (env.ID_PEPPER || ''));
+  let who = null;
+  try { who = await providerSubject(provider, code, verifier, `${home}api/auth/${provider}/callback`, env); } catch (e) { who = null; }
+  if (!who || !who.subject) return redirect(home + '#signin=failed', [clearState]);
+  const t = now(), key = await sha256hex(provider + ':' + who.subject + ':' + (env.ID_PEPPER || ''));
   await env.DB.prepare('INSERT OR IGNORE INTO users (provider, subject_hash, created_at) VALUES (?, ?, ?)').bind(provider, key, t).run();
+  /* refresh name/email on every sign-in, so a changed Google email or name stays current */
+  await env.DB.prepare('UPDATE users SET provider_name = ?, email = COALESCE(?, email) WHERE provider = ? AND subject_hash = ?')
+    .bind(who.name, who.email, provider, key).run();
   const user = await env.DB.prepare('SELECT id FROM users WHERE provider = ? AND subject_hash = ?').bind(provider, key).first();
   const token = randomToken(32);
   await env.DB.batch([
@@ -129,7 +155,8 @@ async function route({ request: req, env, params }) {
   if (path === 'me' && m === 'GET') {
     const u = await currentUser(req, env);
     const providers = Object.keys(PROVIDERS).filter(p => env[p.toUpperCase() + '_CLIENT_ID']);
-    return json(u ? { signedIn: true, provider: u.provider, providers } : { signedIn: false, providers });
+    return json(u ? { signedIn: true, provider: u.provider, providers, nickname: u.nickname || null, suggestedNickname: suggestNick(u.providerName),
+      email: u.email || null, updatesOptIn: u.optIn === 1 } : { signedIn: false, providers });
   }
   if (path === 'progress' && (m === 'GET' || m === 'PUT')) {
     const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
@@ -144,6 +171,26 @@ async function route({ request: req, env, params }) {
     await env.DB.prepare('INSERT INTO progress (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
       .bind(u.id, JSON.stringify(merged), now()).run();
     return json(merged);
+  }
+  if (path === 'profile' && m === 'PUT') {
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
+    const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
+    const text = await req.text(); if (text.length > 512) return json({ error: 'Too large.' }, 413);
+    let body; try { body = JSON.parse(text); } catch (e) { return json({ error: 'Bad data.' }, 400); }
+    let nickname = u.nickname, optIn = u.optIn === 1, optChanged = false;
+    if (body.nickname !== undefined) {
+      const err = nickError(body.nickname); if (err) return json({ error: err }, 400);
+      nickname = String(body.nickname).trim().replace(/\s+/g, ' ');
+      const taken = await env.DB.prepare('SELECT id FROM users WHERE lower(nickname) = lower(?) AND id <> ?').bind(nickname, u.id).first();
+      if (taken) return json({ error: 'That nickname is taken - try another.' }, 409);
+    }
+    if (body.updatesOptIn !== undefined) { const v = body.updatesOptIn === true; if (v !== optIn) { optIn = v; optChanged = true; } }
+    if (optIn && !u.email) optIn = false;   /* nothing to send to (e.g. GitHub sign-in) */
+    try {
+      await env.DB.prepare('UPDATE users SET nickname = ?, updates_opt_in = ?, opt_in_at = CASE WHEN ? THEN ? ELSE opt_in_at END WHERE id = ?')
+        .bind(nickname, optIn ? 1 : 0, optChanged ? 1 : 0, now(), u.id).run();
+    } catch (e) { return json({ error: 'That nickname is taken - try another.' }, 409); }
+    return json({ nickname, updatesOptIn: optIn });
   }
   if (path === 'logout' && m === 'POST') {
     if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);

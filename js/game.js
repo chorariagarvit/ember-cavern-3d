@@ -1149,6 +1149,7 @@ function frame(now){
 /* ============================== INPUT ============================== */
 const KEYMAP={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyX:'fire',KeyZ:'fire',ControlLeft:'fire',ControlRight:'fire',KeyJ:'fire'};
 window.addEventListener('keydown',e=>{
+  if(nickPanel&&nickPanel.style.display==='flex'){ if(e.code==='Escape') closeNickPanel(); else if(e.code==='Enter'&&e.target===$('nickIn')) submitNick(); return; }   /* typing a nickname */
   if(state==='editor'){
     if(e.target===eText){ if(e.code==='Escape') eText.blur(); return; }
     if(e.code==='KeyZ'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); edUndo(); return; }
@@ -1254,7 +1255,7 @@ function refreshMenu(){
    signing in just keeps a permanent copy on the server and merges it (best score, most levels, every star). */
 /* the game may live in a sub-folder (e.g. /ember-cavern/): its API sits next to it */
 const BASE_PATH=(typeof location!=='undefined'&&location.pathname?location.pathname:'/').replace(/[^/]*$/,'')||'/';
-const Account={ available:false, signedIn:false, provider:null, providers:[], timer:0, busy:false,
+const Account={ available:false, signedIn:false, provider:null, providers:[], timer:0, busy:false, nickname:null, suggestedNickname:null, email:null, updatesOptIn:false, askedNick:false,
   api(path,opt){ return fetch(BASE_PATH+'api/'+path,Object.assign({credentials:'same-origin',cache:'no-store'},opt||{})); },
   async init(){
     if(typeof fetch!=='function'||typeof location==='undefined'||!/^https?:$/.test(location.protocol)) return;
@@ -1263,8 +1264,9 @@ const Account={ available:false, signedIn:false, provider:null, providers:[], ti
       toast(h==='#signin=ok'?'SIGNED IN<br>YOUR PROGRESS IS NOW SAVED':'SIGN-IN DID NOT WORK<br>PLEASE TRY AGAIN',2600); }
     try{ const r=await this.api('me'); if(!r.ok||!/json/.test(r.headers.get('content-type')||'')) return;
       const d=await r.json(); this.signedIn=!!d.signedIn; this.provider=d.provider||null;
+      this.nickname=d.nickname||null; this.suggestedNickname=d.suggestedNickname||null; this.email=d.email||null; this.updatesOptIn=d.updatesOptIn===true;
       this.providers=Array.isArray(d.providers)?d.providers.filter(p=>p==='google'||p==='github'):[];
-      this.available=this.signedIn||this.providers.length>0; renderAccount(); if(this.signedIn) this.sync(); }catch(e){}
+      this.available=this.signedIn||this.providers.length>0; renderAccount(); if(this.signedIn){ this.sync(); if(!this.nickname&&!this.askedNick){ this.askedNick=true; openNickPanel(); } } }catch(e){}
   },
   async sync(){
     if(!this.signedIn||this.busy) return; this.busy=true;
@@ -1275,7 +1277,14 @@ const Account={ available:false, signedIn:false, provider:null, providers:[], ti
     this.busy=false;
   },
   schedule(){ if(!this.signedIn) return; clearTimeout(this.timer); this.timer=setTimeout(()=>this.sync(),2500); },
-  async logout(){ try{ await this.api('logout',{method:'POST'}); }catch(e){} this.signedIn=false; this.provider=null; renderAccount(); toast('SIGNED OUT',1400); },
+  async saveProfile(nickname,updatesOptIn){
+    try{ const r=await this.api('profile',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({nickname,updatesOptIn})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) return d.error||'Could not save - please try again.';
+      this.nickname=d.nickname||null; this.updatesOptIn=d.updatesOptIn===true; renderAccount(); return '';
+    }catch(e){ return 'You are offline - try again later.'; }
+  },
+  async logout(){ try{ await this.api('logout',{method:'POST'}); }catch(e){} this.signedIn=false; this.provider=null; this.nickname=null; renderAccount(); toast('SIGNED OUT',1400); },
   async deleteAccount(){
     try{ const r=await this.api('account',{method:'DELETE'});
       if(r.ok){ this.signedIn=false; this.provider=null; renderAccount(); toast('YOUR SAVED DATA WAS DELETED<br>THIS BROWSER KEEPS ITS OWN COPY',3000); }
@@ -1299,7 +1308,8 @@ function renderAccount(){
   const add=(tag,cls,text)=>{ const el=document.createElement(tag); if(cls) el.className=cls; el.textContent=text; box.appendChild(el); return el; };
   const btn=(id,label,fn)=>{ const b=add('button','pbtn',label); b.id=id; b.addEventListener('pointerdown',e=>e.stopPropagation()); b.addEventListener('click',e=>{ e.stopPropagation(); fn(b); }); return b; };
   if(Account.signedIn){
-    add('span','acct ok','\u2714 SAVED WITH '+String(Account.provider||'').toUpperCase());
+    add('span','acct ok','\u2714 SAVED AS '+(Account.nickname?Account.nickname.toUpperCase():String(Account.provider||'').toUpperCase()));
+    btn('aNick',Account.nickname?'CHANGE NAME':'PICK A NICKNAME',()=>openNickPanel());
     btn('aOut','SIGN OUT',()=>Account.logout());
     btn('aDel','DELETE MY DATA',b=>{
       if(!delArmed){ delArmed=setTimeout(()=>{ delArmed=0; b.textContent='DELETE MY DATA'; },3000); b.textContent='CLICK AGAIN TO DELETE'; return; }
@@ -1312,6 +1322,27 @@ function renderAccount(){
   const tm=add('a','plink','TERMS'); tm.href='terms.html';
 }
 if(typeof window.addEventListener==='function') window.addEventListener('online',()=>Account.sync());
+/* nickname + email-updates panel (shown once after the first sign-in, and from CHANGE NAME) */
+const nickPanel=$('nickPanel');
+function openNickPanel(){
+  if(!nickPanel||!Account.signedIn) return;
+  $('nickIn').value=Account.nickname||Account.suggestedNickname||'';
+  $('nickOpt').checked=Account.updatesOptIn;
+  $('nickOptRow').style.display=Account.email?'':'none';
+  $('nickEmail').textContent=Account.email?'(to '+Account.email+')':'';
+  $('nickMsg').textContent=''; nickPanel.style.display='flex';
+  try{ $('nickIn').focus(); }catch(_){}
+}
+function closeNickPanel(){ if(nickPanel) nickPanel.style.display='none'; try{ $('nickIn').blur(); }catch(_){} }
+async function submitNick(){
+  const err=await Account.saveProfile($('nickIn').value,Account.email?$('nickOpt').checked:false);
+  if(err){ $('nickMsg').textContent=err; return; }
+  closeNickPanel(); toast('HELLO, '+Account.nickname.toUpperCase()+'!',1800);
+}
+if(nickPanel){
+  $('nickSave').addEventListener('click',submitNick);
+  $('nickLater').addEventListener('click',closeNickPanel);
+}
 
 /* ============================== LEVEL EDITOR ============================== */
 let customMode=false;

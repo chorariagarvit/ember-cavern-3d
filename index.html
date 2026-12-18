@@ -39,6 +39,16 @@
   <div class="menu acctrow" id="oAcct" style="display:none"></div>
   <div class="fine">An original indie browser game. All art, code and sounds are made for this project.<br><a class="flink" href="https://github.com/chorariagarvit/ember-cavern-3d" target="_blank" rel="noopener">SOURCE ON GITHUB</a> &middot; <a class="flink" href="privacy.html">PRIVACY</a> &middot; <a class="flink" href="terms.html">TERMS</a></div>
 </div>
+<div id="nickPanel" role="dialog" aria-labelledby="nickTitle" style="display:none">
+  <div class="box">
+    <h2 id="nickTitle">PICK A NICKNAME</h2>
+    <p class="lab">Shown in the game. You can change it any time.</p>
+    <input id="nickIn" maxlength="16" autocomplete="off" spellcheck="false" placeholder="3-16 letters or numbers">
+    <label id="nickOptRow"><input type="checkbox" id="nickOpt"> Email me game updates (optional)<br><span id="nickEmail"></span></label>
+    <div id="nickMsg"></div>
+    <div class="row"><button class="pbtn" id="nickSave" style="color:#6dff8a">SAVE</button><button class="pbtn" id="nickLater">LATER</button></div>
+  </div>
+</div>
 <div id="pause">
   <h2>PAUSED</h2>
   <button class="pbtn" id="pResume">RESUME</button>
