@@ -36,13 +36,13 @@ Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/ga
 
 Monsters:
 
-| Letter | Monster | From level | What it does |
-|---|---|---|---|
-| `E` | Spider | 1 | Patrols its own stretch of floor |
-| `U` | UFO | 3 | Hovers; from level 6 it locks onto where you are and fires a laser every 5-10 s (step out of the red aiming line) |
-| `B` | Cinder Bat | 8 | Waits in the air, then dives at the spot where you were |
-| `F` | Frost Wisp | 10 | Fires frost bolts that slow you down for 3 s |
-| `K` | Kiln Totem | 12 | Spits fireballs along the floor; takes 2 shots |
+| Letter | Monster | From level | Points | What it does |
+|---|---|---|---|---|
+| `E` | Spider | 1 | 100 | Patrols its own stretch of floor |
+| `U` | UFO | 3 | 200 | Hovers; from level 6 it locks onto where you are and fires a laser every 5-10 s (step out of the red aiming line) |
+| `B` | Cinder Bat | 8 | 300 | Waits in the air, then dives at the spot where you were |
+| `F` | Frost Wisp | 10 | 400 | Fires frost bolts that slow you down for 3 s |
+| `K` | Kiln Totem | 12 | 500 | Spits fireballs along the floor; takes 2 shots |
 
 ## Deploy (any static host)
 Upload the folder as-is; the entry point is `index.html`. There is no build step.
@@ -57,7 +57,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v12` → `embercavern-v13`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v14` → `embercavern-v15`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup

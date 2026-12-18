@@ -419,7 +419,20 @@ function spawn(x,y,color,n,spd){
     scene.add(m); parts.push({m,vx:Math.cos(a)*s,vy:Math.sin(a)*s+2,vz:(Math.random()-.5)*s,life:0.7+Math.random()*0.4,t:0});
   }
 }
+/* a floating "+points" label where a monster dies */
+const pops=[], popMats={};
+function popMat(pts){
+  if(!popMats[pts]){ const c=document.createElement('canvas'); c.width=128; c.height=48; const x=c.getContext('2d');
+    if(x){ x.font='bold 32px monospace'; x.textAlign='center'; x.textBaseline='middle'; x.lineWidth=6; x.strokeStyle='#2a1200'; x.strokeText('+'+pts,64,26); x.fillStyle='#ffd23f'; x.fillText('+'+pts,64,26); }
+    const t=keep(new THREE.CanvasTexture(c)); popMats[pts]=keep(new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false})); }
+  return popMats[pts];
+}
+function popScore(x,y,pts){
+  const m=new THREE.Mesh(geo('PlaneGeometry',1.1,0.42),popMat(pts)); m.position.set(x,y,0.6); scene.add(m); pops.push({m,t:0});
+}
 function updateParts(dt){
+  for(let i=pops.length-1;i>=0;i--){ const p=pops[i]; p.t+=dt; p.m.position.y+=dt*1.4; p.m.scale.setScalar(p.t<0.15?0.6+p.t*2.7:Math.max(0.01,1-(p.t-0.6)/0.4));
+    if(p.t>=1){ scene.remove(p.m); pops.splice(i,1); } }
   for(let i=parts.length-1;i>=0;i--){
     const p=parts[i]; p.t+=dt; p.vy-=16*dt;
     p.m.position.x+=p.vx*dt; p.m.position.y+=p.vy*dt; p.m.position.z+=p.vz*dt;
@@ -448,7 +461,7 @@ function updateHud(){
   hud.gun.style.display=P.gun?'block':'none';
   if(P.gun){ const n=P.ammo, pips='●'.repeat(Math.min(6,n))+'○'.repeat(Math.max(0,6-n)); hud.gun.innerHTML='<b>AMMO</b> <span style="letter-spacing:2px">'+pips+'</span>'+(n>6?' +'+(n-6):'')+' [X]'; }
   hud.fuelwrap.style.display=P.fuel>0?'flex':'none';
-  hud.fuel.style.width=Math.max(0,Math.min(100,P.fuel/7*100))+'%';
+  hud.fuel.style.width=Math.max(0,Math.min(100,P.fuel/FUEL_MAX*100))+'%';
 }
 
 /* the jetpack bar is refreshed every frame so it drains smoothly instead of jumping */
@@ -457,7 +470,7 @@ function updateFuelHud(){
   const on=P.fuel>0;
   if(hud.fuelwrap.style.display!==(on?'flex':'none')) hud.fuelwrap.style.display=on?'flex':'none';
   if(!on){ lastFuelPct=-1; return; }
-  const pct=Math.max(0,Math.min(100,P.fuel/7*100));
+  const pct=Math.max(0,Math.min(100,P.fuel/FUEL_MAX*100));
   if(Math.abs(pct-lastFuelPct)>0.05){ hud.fuel.style.width=pct.toFixed(1)+'%'; lastFuelPct=pct; }
   hud.fuel.style.opacity=pct<20?(0.55+0.45*Math.abs(Math.sin(time*8))).toFixed(2):'1';
 }
@@ -530,6 +543,8 @@ function makeItemMesh(ch){
   }
   return g;
 }
+/* monster points rise with seniority: the later a monster first appears, the more it is worth */
+const MONSTER_PTS={spider:100,ufo:200,bat:300,wisp:400,totem:500};
 const ITEMDEF={G:{pts:100,r:0.4},R:{pts:200,r:0.42},O:{pts:300,r:0.42},T:{pts:1000,r:0.5},J:{pts:500,r:0.5},P:{pts:500,r:0.5},A:{pts:0,r:0.4}};
 
 function makeSpider(){
@@ -714,12 +729,12 @@ function loadLevel(n,custom){
       enemies.push({kind:'ufo',m,x0:cx,y0:y0+0.5,x:cx,y:y0+0.5,xmin:a+0.5,xmax:b+0.5,amp,dir:Math.random()<.5?-1:1,sp:2.3*(L.speed||1),w:0.85,h:0.4,alive:true,ph:Math.random()*6,
         fireEvery:L.ufoFire?[5,10]:0, fireT:2+Math.random()*4, beam:null}); }
     else if(ch==='B'){ const m=makeBat(); levelGroup.add(m);
-      enemies.push({kind:'bat',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,hx:cx,hy:y0+0.2,mode:'idle',cd:1,warn:0,tx:0,ty:0,dir:1,sp:6*(L.speed||1),w:0.6,h:0.45,alive:true,ph:Math.random()*6,pts:250}); }
+      enemies.push({kind:'bat',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,hx:cx,hy:y0+0.2,mode:'idle',cd:1,warn:0,tx:0,ty:0,dir:1,sp:6*(L.speed||1),w:0.6,h:0.45,alive:true,ph:Math.random()*6}); }
     else if(ch==='K'){ const m=makeTotem(); m.position.set(cx,y0,0); levelGroup.add(m);
-      enemies.push({kind:'totem',m,x0:cx,y0:y0,x:cx,y:y0,dir:1,sp:0,w:0.6,h:1.05,hp:2,warn:0,fireT:1.5+Math.random()*2,alive:true,ph:0,pts:300}); }
+      enemies.push({kind:'totem',m,x0:cx,y0:y0,x:cx,y:y0,dir:1,sp:0,w:0.6,h:1.05,hp:2,warn:0,fireT:1.5+Math.random()*2,alive:true,ph:0}); }
     else if(ch==='F'){ const m=makeWisp(); levelGroup.add(m);
       const [a,b,amp]=patrolRange(rows,r,c,'ufo');
-      enemies.push({kind:'wisp',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,xmin:Math.max(a+0.5,cx-3),xmax:Math.min(b+0.5,cx+3),amp:Math.min(amp,0.35),dir:Math.random()<.5?-1:1,sp:1.2*(L.speed||1),w:0.6,h:0.6,warn:0,fireT:2+Math.random()*3,alive:true,ph:Math.random()*6,pts:250}); }
+      enemies.push({kind:'wisp',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,xmin:Math.max(a+0.5,cx-3),xmax:Math.min(b+0.5,cx+3),amp:Math.min(amp,0.35),dir:Math.random()<.5?-1:1,sp:1.2*(L.speed||1),w:0.6,h:0.6,warn:0,fireT:2+Math.random()*3,alive:true,ph:Math.random()*6}); }
   }
   levelStartScore=score;
   resetPlayer(true);
@@ -738,14 +753,14 @@ function restartLevel(){
   bullets.forEach(b=>freeMesh(b.m)); bullets=[]; clearEnemyShots();
   enemies.forEach(e=>{ if(e.alive){e.x=e.x0;e.y=e.y0;e.fireT=5+Math.random()*5; if(e.kind==='bat'){ e.mode='idle'; e.hx=e.x0; e.hy=e.y0; e.cd=1.5; } e.warn=0; if(e.kind==='totem') e.hp=2;} }); /* killed monsters stay dead */
   resetPlayer(false);
-  if(P.hadJet){ P.fuel=7; hero.jet.visible=true; }
+  if(P.hadJet){ P.fuel=FUEL_MAX; hero.jet.visible=true; }
   if(P.gun) P.ammo=Math.max(P.ammo,6);              /* never stuck without bullets after a death */   /* a found jetpack is refuelled on respawn, so a wasted tank can never trap you */
   hideOverlay(); updateHud(); toast('TRY AGAIN!',1200); enterPlay();
 }
 /* Between levels: the hero walks through a short torch-lit tunnel (in the next level's colours) and picks up bonus gems. */
 const INTER_GRID=(()=>{ const W=34, rows=[];
   for(let r=0;r<12;r++){ let row='';
-    for(let c=0;c<W;c++) row+= r<=4||r===11 ? '#' : (r===10&&c===2 ? 'S' : (r===10&&c>=7&&c<=25&&c%3===1 ? 'G' : (r===8&&c===16 ? 'O' : '.')));
+    for(let c=0;c<W;c++) row+= r<=4||r===11 ? '#' : (r===10&&c===2 ? 'S' : (r===10&&c>=7&&c<=25&&c%3===1&&c!==16 ? 'G' : (r===8&&c===16 ? 'O' : '.')));
     rows.push(row); }
   return rows; })();
 let interNext=-1, interT=0, interJumped=false;
@@ -757,10 +772,10 @@ function startInterlude(next){
 }
 function updateInterlude(dt){
   interT+=dt;
-  input.left=input.fire=false; input.right=true;
+  input.left=input.fire=false; input.right=true; input.jump=interJumped&&P.vy>0;   /* hold the hop: a full jump reaches the ring */
   if(!interJumped&&P.x>13.2){ interJumped=true; P.jbuf=0.12; }      /* a hop for the ring */
   updatePlayer(dt); checkItems();
-  if(interT>3.4||P.x>INTER_GRID[0].length-3) endInterlude();
+  if(interT>3.8||P.x>INTER_GRID[0].length-3) endInterlude();
 }
 function endInterlude(){
   Object.keys(input).forEach(k=>input[k]=false); const next=interNext; interNext=-1;
@@ -777,7 +792,7 @@ function startGame(n){
 /* ============================== GAMEPLAY ============================== */
 function die(){
   if(state!=='play') return;
-  state='dying'; dieT=0; lives--; P.vy=9; P.vx=0; SFX.die();
+  state='dying'; dieT=0; lives--; P.jetting=false; P.vy=9; P.vx=0; SFX.die();
   spawn(P.x,P.y+0.8,0xff4040,18,6); spawn(P.x,P.y+0.8,0xffd23f,10,5);
   updateHud();
 }
@@ -796,18 +811,19 @@ function moveY(dy){
   else { const cy=Math.floor(P.y+P.h); for(let x=x0;x<=x1;x++) if(solidAt(x,cy)){ P.y=cy-P.h-0.0001; P.vy=0; break; } }
 }
 
-const RUN=6.6, JUMP=13.8, GRAV=38;
+const RUN=6.6, JUMP=13.8, GRAV=38, FUEL_MAX=7.5, JET_UP=5.2, STEP=1/120;
 function updatePlayer(dt){
   const dir=(input.right?1:0)-(input.left?1:0);
   const slow=P.slowT>0; P.slowT-=dt; if(slow&&Math.random()<dt*10) spawn(P.x,P.y+0.6+Math.random()*0.8,0xbff0ff,1,1.2);
   const target=dir*RUN*(slow?0.5:1), acc=P.onGround?70:42;
   if(P.vx<target) P.vx=Math.min(target,P.vx+acc*dt); else if(P.vx>target) P.vx=Math.max(target,P.vx-acc*dt);
   if(dir) P.face=dir;
-  P.jbuf-=dt; P.coyote=P.onGround?0.1:P.coyote-dt; P.fireCd-=dt; P.shootT-=dt; P.emptyCd-=dt;
+  if(P.onGround) P.coyote=0.1;
   if(P.jbuf>0 && (P.onGround||P.coyote>0)){ P.vy=JUMP*(slow?0.8:1); P.jbuf=0; P.coyote=0; P.onGround=false; SFX.jump(); }
+  P.jbuf-=dt; if(!P.onGround) P.coyote-=dt; P.fireCd-=dt; P.shootT-=dt; P.emptyCd-=dt;
   P.jetting=false;
-  if(P.fuel>0 && input.jump && !P.onGround && P.vy<5.5 && P.jbuf<=0){
-    P.vy=Math.min(5.5,P.vy+80*dt); P.fuel-=dt; P.jetting=true;
+  if(P.fuel>0 && input.jump && !P.onGround && P.vy<=JET_UP && P.coyote<=0){
+    P.vy=Math.min(JET_UP,P.vy+80*dt); P.fuel-=dt; P.jetting=true;     /* every step burns fuel: a full tank is FUEL_MAX seconds */
     if(P.fuel<=0){ P.fuel=0; hero.jet.visible=false; toast('JETPACK EMPTY!',1200); SFX.no(); }
   } else {
     P.vy-=GRAV*dt;
@@ -843,7 +859,8 @@ function updateBullets(dt){
       if(e.alive && overlap(b.x-0.17,b.y-0.45,b.x+0.17,b.y+0.35,e.x-e.w/2,e.y,e.x+e.w/2,e.y+e.h)){
         dead=true; if(e.hp>1){ e.hp--; SFX.hit(); spawn(b.x,b.y,0xffa040,8,3); break; }
         if(e.beam) removeBeam(e);
-        e.alive=false; e.m.visible=false; score+=e.pts||200; SFX.hit(); spawn(e.x,e.y+0.3,{ufo:0x6ef0ff,bat:0xff5060,totem:0xff9a40,wisp:0xbff0ff}[e.kind]||0xb06aff,14,5); updateHud(); break;
+        const pts=MONSTER_PTS[e.kind]||100;
+        e.alive=false; e.m.visible=false; score+=pts; popScore(e.x,e.y+e.h+0.3,pts); SFX.hit(); spawn(e.x,e.y+0.3,{ufo:0x6ef0ff,bat:0xff5060,totem:0xff9a40,wisp:0xbff0ff}[e.kind]||0xb06aff,14,5); updateHud(); break;
       }
     }
     if(dead){ freeMesh(b.m); bullets.splice(i,1); }
@@ -958,7 +975,7 @@ function checkItems(){
     if(overlap(P.x-0.25,P.y,P.x+0.25,P.y+1.5,it.x-it.r,it.y-it.r,it.x+it.r,it.y+it.r)){
       it.taken=true; it.m.visible=false; score+=(it.ch==='J'&&P.hadJet)?0:it.pts;
       if(it.ch==='T'){ hasTrophy=true; SFX.trophy(); spawn(it.x,it.y+0.3,0xffd23f,30,7); toast('TROPHY!<br>NOW GO TO THE DOOR',2400); if(door){ door.open=true; door.m.userData.light.intensity=1.4; door.m.userData.panel.material.color.setHex(0x2fe06a); door.m.userData.panel.material.emissive.setHex(0x14803a);} }
-      else if(it.ch==='J'){ P.fuel=7; P.hadJet=true; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
+      else if(it.ch==='J'){ P.fuel=FUEL_MAX; P.hadJet=true; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
       else if(it.ch==='P'){ P.gun=true; P.ammo=Math.min(12,P.ammo+6); hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('REVOLVER!<br>6 BULLETS - PRESS X TO SHOOT',2400); }
       else if(it.ch==='A'){ P.ammo=Math.min(12,P.ammo+6); SFX.power(); spawn(it.x,it.y,0xd9a521,12,4); toast(P.gun?'+6 BULLETS':'AMMO FOUND - NEED A REVOLVER',1400); }
       else if(it.ch==='O'){ SFX.ring(); spawn(it.x,it.y,0xffd23f,12,4); }
@@ -1058,16 +1075,23 @@ function updateCamera(dt){
 }
 
 /* ============================== MAIN LOOP ============================== */
-let last=performance.now();
+let last=performance.now(), physAcc=0;
+function stepPlay(h){
+  P.safeT-=h; updatePlayer(h); updateEnemies(h);
+  if(state==='play'){ updateBullets(h); updateEnemyShots(h); checkItems(); checkHazards(); }
+  if(state==='play') checkDoor(h);
+  if(P.y<-3&&state==='play') die();
+}
 function frame(now){
   requestAnimationFrame(frame);
   const playing=state==='play'||state==='dying'||state==='clear'||state==='interlude';
   if(playing!==padShown){ padShown=playing; document.body.classList.toggle('playing',playing); if(!playing){ padFingers.clear(); padSync(); } }
   let dt=(now-last)/1000; last=now; if(dt>0.05) dt=0.05; if(dt<=0) dt=0.001;
-  if(state==='play'){
-    P.safeT-=dt; updatePlayer(dt); updateEnemies(dt); if(state==='play'){ updateBullets(dt); updateEnemyShots(dt); checkItems(); checkHazards(); }
-    if(state==='play') checkDoor(dt);
-    if(P.y<-3&&state==='play') die();
+  if(state==='play'||state==='interlude'){
+    /* physics runs in fixed 1/120 s steps, so jumps, jetpack and timing windows are the same on every screen */
+    physAcc=Math.min(physAcc+dt,0.1);
+    while(physAcc>=STEP){ physAcc-=STEP;
+      if(state==='play') stepPlay(STEP); else if(state==='interlude') updateInterlude(STEP); else { physAcc=0; break; } }
   } else if(state==='dying'){
     dieT+=dt; P.vy-=GRAV*dt; P.y+=P.vy*dt; updateBullets(dt);
     if(dieT>1.4){
@@ -1075,8 +1099,6 @@ function frame(now){
       else if(customMode){ openEditor(); toast('OUT OF LIVES<br>BACK IN THE EDITOR',2200); }
       else { state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY LEVEL '+(lvlIdx+1)); }
     }
-  } else if(state==='interlude'){
-    updateInterlude(dt);
   } else if(state==='clear'){
     clearT+=dt;
     if(clearT>1.8){
