@@ -1180,7 +1180,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{ const k=KEYMAP[e.code]; if(k) input[k]=false; });
 window.addEventListener('blur',()=>{ input.left=input.right=input.jump=input.fire=false; requestPause(); });
-ov.addEventListener('click',e=>{ if(e.target&&e.target.closest&&e.target.closest('button,#oLevels')) return; initAudio();
+ov.addEventListener('click',e=>{ if(e.target&&e.target.closest&&e.target.closest('button,a,#oLevels,#oAcct')) return; initAudio();
   if(state==='title') startGame(); else if((state==='over'||state==='won')&&performance.now()-overlayShownAt>600) startGame(state==='over'?lvlIdx:0); });
 
 /* touch buttons */
@@ -1232,6 +1232,7 @@ function recordProgress(cleared){
   D.best=Math.max(D.best,score);
   if(cleared) D.unlocked=Math.max(D.unlocked,Math.min(LEVELS.length,lvlIdx+2));
   if(!Store.save()&&!saveWarned){ saveWarned=true; toast('PROGRESS CANNOT BE SAVED<br>IN THIS BROWSER MODE',3000); }
+  Account.schedule();
 }
 function refreshMenu(){
   const totalStars=Store.data.stars.reduce((t,v)=>t+((v|0)&1)+(((v|0)>>1)&1)+(((v|0)>>2)&1),0);
@@ -1247,6 +1248,67 @@ function refreshMenu(){
     box.appendChild(b);
   }
 }
+
+/* ============================== OPTIONAL SIGN-IN (Google / GitHub) ==============================
+   Only when the site runs with its Cloudflare API (/api/me answers). The browser save stays the main copy:
+   signing in just keeps a permanent copy on the server and merges it (best score, most levels, every star). */
+const Account={ available:false, signedIn:false, provider:null, providers:[], timer:0, busy:false,
+  api(path,opt){ return fetch('/api/'+path,Object.assign({credentials:'same-origin',cache:'no-store'},opt||{})); },
+  async init(){
+    if(typeof fetch!=='function'||typeof location==='undefined'||!/^https?:$/.test(location.protocol)) return;
+    const h=location.hash||'';
+    if(h==='#signin=ok'||h==='#signin=failed'){ try{ history.replaceState(null,'',location.pathname+location.search); }catch(_){}
+      toast(h==='#signin=ok'?'SIGNED IN<br>YOUR PROGRESS IS NOW SAVED':'SIGN-IN DID NOT WORK<br>PLEASE TRY AGAIN',2600); }
+    try{ const r=await this.api('me'); if(!r.ok||!/json/.test(r.headers.get('content-type')||'')) return;
+      const d=await r.json(); this.signedIn=!!d.signedIn; this.provider=d.provider||null;
+      this.providers=Array.isArray(d.providers)?d.providers.filter(p=>p==='google'||p==='github'):[];
+      this.available=this.signedIn||this.providers.length>0; renderAccount(); if(this.signedIn) this.sync(); }catch(e){}
+  },
+  async sync(){
+    if(!this.signedIn||this.busy) return; this.busy=true;
+    try{ const D=Store.data;
+      const r=await this.api('progress',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({best:D.best,unlocked:D.unlocked,stars:D.stars})});
+      if(r.status===429) this.schedule(); else if(r.status===401){ this.signedIn=false; renderAccount(); } else if(r.ok) mergeProgress(await r.json());
+    }catch(e){}                                         /* offline: the browser save keeps working; we retry later */
+    this.busy=false;
+  },
+  schedule(){ if(!this.signedIn) return; clearTimeout(this.timer); this.timer=setTimeout(()=>this.sync(),2500); },
+  async logout(){ try{ await this.api('logout',{method:'POST'}); }catch(e){} this.signedIn=false; this.provider=null; renderAccount(); toast('SIGNED OUT',1400); },
+  async deleteAccount(){
+    try{ const r=await this.api('account',{method:'DELETE'});
+      if(r.ok){ this.signedIn=false; this.provider=null; renderAccount(); toast('YOUR SAVED DATA WAS DELETED<br>THIS BROWSER KEEPS ITS OWN COPY',3000); }
+      else toast('COULD NOT DELETE - PLEASE TRY AGAIN',1800);
+    }catch(e){ toast('YOU ARE OFFLINE - TRY AGAIN LATER',1800); }
+  }
+};
+function mergeProgress(d){
+  if(!d||typeof d!=='object') return; const D=Store.data; let changed=false;
+  const b=Math.floor(+d.best), u=Math.floor(+d.unlocked);
+  if(Number.isFinite(b)&&b>D.best){ D.best=b; changed=true; }
+  if(Number.isFinite(u)&&u>D.unlocked){ D.unlocked=Math.max(1,Math.min(LEVELS.length,u)); changed=true; }
+  if(Array.isArray(d.stars)) d.stars.slice(0,LEVELS.length).forEach((v,i)=>{ const nv=(D.stars[i]|0)|((+v|0)&7); if(nv!==(D.stars[i]|0)){ while(D.stars.length<=i) D.stars.push(0); D.stars[i]=nv; changed=true; } });
+  if(changed){ Store.save(); if(state==='title'||state==='over'||state==='won') refreshMenu(); }
+}
+let delArmed=0;
+function renderAccount(){
+  const box=$('oAcct'); if(!box) return;
+  if(!Account.available){ box.style.display='none'; return; }
+  box.style.display='flex'; box.innerHTML='';
+  const add=(tag,cls,text)=>{ const el=document.createElement(tag); if(cls) el.className=cls; el.textContent=text; box.appendChild(el); return el; };
+  const btn=(id,label,fn)=>{ const b=add('button','pbtn',label); b.id=id; b.addEventListener('pointerdown',e=>e.stopPropagation()); b.addEventListener('click',e=>{ e.stopPropagation(); fn(b); }); return b; };
+  if(Account.signedIn){
+    add('span','acct ok','\u2714 SAVED WITH '+String(Account.provider||'').toUpperCase());
+    btn('aOut','SIGN OUT',()=>Account.logout());
+    btn('aDel','DELETE MY DATA',b=>{
+      if(!delArmed){ delArmed=setTimeout(()=>{ delArmed=0; b.textContent='DELETE MY DATA'; },3000); b.textContent='CLICK AGAIN TO DELETE'; return; }
+      clearTimeout(delArmed); delArmed=0; Account.deleteAccount(); });
+  } else {
+    add('span','acct','KEEP YOUR PROGRESS FOREVER (OPTIONAL):');
+    for(const p of Account.providers) btn('aIn_'+p,'SIGN IN WITH '+p.toUpperCase(),()=>{ location.href='/api/auth/'+p+'/start'; });
+  }
+  const a=add('a','plink','PRIVACY'); a.href='privacy.html';
+}
+if(typeof window.addEventListener==='function') window.addEventListener('online',()=>Account.sync());
 
 /* ============================== LEVEL EDITOR ============================== */
 let customMode=false;
@@ -1500,5 +1562,6 @@ $('pEditor').addEventListener('click',()=>{ pauseEl.style.display='none'; openEd
 /* ============================== BOOT ============================== */
 loadLevel(0); state='title'; updateHud(); refreshMenu();
 openSharedFromHash();                                   /* a #L= share link opens that level in the editor */
+Account.init();                                         /* optional sign-in, only where the Cloudflare API exists */
 requestAnimationFrame(frame);
 })();

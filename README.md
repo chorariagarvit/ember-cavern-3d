@@ -23,11 +23,21 @@ ES modules are not used, but the service worker and font loading need a web serv
 
 Touch devices get on-screen buttons automatically.
 
-## What is saved (localStorage, this browser only)
+## What is saved
+In the browser (localStorage), always:
+
 | Key | Contents |
 |---|---|
-| `emberCavern3D.v1` | high score, levels unlocked, sound on/off |
+| `emberCavern3D.v1` | high score, levels unlocked, stars per level, sound and effects settings |
 | `emberCavern3D.customLevel` | the level you built in the editor |
+
+**Optional sign-in (Google or GitHub)** keeps progress permanently and syncs it between browsers, when the game is
+hosted on Cloudflare Pages with its D1 database (see [docs/CLOUDFLARE-LOGIN.md](docs/CLOUDFLARE-LOGIN.md)). No email,
+name or username is stored - only a hashed account number and the progress. On any other host the sign-in area is
+simply hidden and everything else works. See [privacy.html](privacy.html).
+
+Custom levels can also be shared with the editor's **SHARE LINK** button: the whole level travels inside the link,
+no server needed.
 
 "RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score and unlocked levels; the sound setting and your custom level are kept. Use the editor's EXPORT / IMPORT to move a custom level between browsers.
 
@@ -57,7 +67,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v16` → `embercavern-v17`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v17` → `embercavern-v18`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup
@@ -67,5 +77,8 @@ After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v16` 
     fonts/PressStart2P.ttf  Press Start 2P (SIL OFL), self-hosted
     sw.js, manifest.webmanifest, icon.svg, icon-*.png   offline + installable app
     docs/DEPLOYMENT.md    detailed deployment guide
+    functions/api/[[route]].js, migrations/, wrangler.toml   optional sign-in + progress sync (Cloudflare Pages + D1)
+    docs/CLOUDFLARE-LOGIN.md  setting up Google/GitHub sign-in and D1
+    privacy.html          plain-language privacy page
 
 All art, code and sounds are original to this project.

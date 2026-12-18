@@ -1,0 +1,11 @@
+# Cloudflare Pages project for Ember Cavern 3D (static game + optional sign-in API in functions/).
+# See docs/CLOUDFLARE-LOGIN.md. Secrets (client secrets, ID_PEPPER) are NOT kept here: set them in the
+# Cloudflare dashboard or with `wrangler pages secret put`.
+name = "ember-cavern-3d"
+pages_build_output_dir = "."
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ember-cavern"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

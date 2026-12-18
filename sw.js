@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell, refresh it in the background. Bump CACHE when you ship changes. */
-const CACHE = 'embercavern-v16';
+const CACHE = 'embercavern-v17';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/game.js', 'js/vendor/three.min.js',
                'fonts/PressStart2P.ttf', 'manifest.webmanifest', 'icon.svg',
                'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
@@ -21,6 +21,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;   /* sign-in and saves always go to the network, never the cache */
   const scope = new URL(self.registration.scope);
   let key;
   if (req.mode === 'navigate') {
