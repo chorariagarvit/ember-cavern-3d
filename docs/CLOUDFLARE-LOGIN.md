@@ -48,7 +48,28 @@ Registered with Google (already done) and to register with GitHub:
 
 ---
 
-## 1. Create the D1 database
+## Deploying: GitHub Actions (not Cloudflare's Git integration)
+
+This repository uses **SHA-256 commit ids**. Cloudflare Pages' own "Connect to Git" build fails on it
+(`fatal: couldn't find remote ref <64-character id>`), so deploys run from **GitHub Actions** instead
+(`.github/workflows/deploy.yml`): on every push to `main` it downloads the code as a tarball, applies D1 migrations,
+uploads the game + API with `wrangler pages deploy` (Direct Upload) and deploys the proxy Worker.
+
+One-time setup:
+
+1. **Pages project must be a Direct Upload project.** A project created with "Connect to Git" cannot receive uploads:
+   delete it (Workers & Pages -> `ember-cavern-3d` -> Settings -> Delete project). The workflow recreates it as a
+   Direct Upload project on its first run (same name, same `ember-cavern-3d.pages.dev` address).
+2. **Cloudflare API token** (My Profile -> API Tokens -> Create Token -> Custom token) with:
+   Account - Cloudflare Pages: Edit · Account - D1: Edit · Account - Workers Scripts: Edit ·
+   Zone - Workers Routes: Edit (zone `gravitysolutions.in`).
+3. **GitHub repository secrets** (Settings -> Secrets and variables -> Actions): `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID` (the id in your dashboard URL).
+4. Create the D1 database (step 1 below) and put its id in `wrangler.toml`.
+5. Push to `main` (or run the workflow from the Actions tab). Then add the sign-in secrets to the Pages project
+   (step 4 below) and re-run the workflow once.
+
+
 
 You need Node.js and a Cloudflare account. From the project folder:
 

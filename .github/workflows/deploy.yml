@@ -1,0 +1,80 @@
+# Deploys Ember Cavern 3D to Cloudflare Pages (game + sign-in API) and the /ember-cavern proxy Worker
+# on every push to main, or by hand from the Actions tab.
+#
+# This repository uses SHA-256 commit ids, which Cloudflare's own Git integration and actions/checkout can't fetch,
+# so the code is downloaded as a tarball from the GitHub API and uploaded with wrangler (Direct Upload).
+#
+# Repository secrets needed (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN   token with: Account - Cloudflare Pages: Edit, Account - D1: Edit,
+#                          Account - Workers Scripts: Edit, Zone (gravitysolutions.in) - Workers Routes: Edit
+#   CLOUDFLARE_ACCOUNT_ID  your Cloudflare account id
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_PROJECT: ember-cavern-3d
+      D1_NAME: ember-cavern
+    steps:
+      - name: Check secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets first."
+            exit 1
+          fi
+
+      - name: Get the code (tarball - works with SHA-256 repositories)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref_name }}
+        run: |
+          get() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                    "https://api.github.com/repos/$REPO/tarball/$1" | tar -xz --strip-components=1; }
+          get "$SHA" || { echo "Commit tarball not available, using branch $REF"; get "$REF"; }
+          ls -la
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Create the Pages project if it does not exist (Direct Upload)
+        run: |
+          if npx --yes wrangler@4 pages project list 2>/dev/null | grep -q "$PAGES_PROJECT"; then
+            echo "Pages project $PAGES_PROJECT exists."
+          else
+            npx --yes wrangler@4 pages project create "$PAGES_PROJECT" --production-branch main
+          fi
+
+      - name: Apply database migrations
+        run: |
+          if grep -q 'REPLACE_WITH_YOUR_D1_DATABASE_ID' wrangler.toml; then
+            echo "::warning::database_id is not set in wrangler.toml yet - skipping migrations."
+          else
+            npx --yes wrangler@4 d1 migrations apply "$D1_NAME" --remote
+          fi
+
+      - name: Deploy the game and API to Cloudflare Pages
+        run: |
+          npx --yes wrangler@4 pages deploy . --project-name "$PAGES_PROJECT" --branch main \
+            --commit-message "${{ github.event.head_commit.message || 'manual deploy' }}" --commit-dirty=true
+
+      - name: Deploy the /ember-cavern proxy Worker
+        working-directory: proxy
+        run: npx --yes wrangler@4 deploy
