@@ -22,6 +22,12 @@ const PROVIDERS = {
 };
 
 const now = () => Math.floor(Date.now() / 1000);
+/* Where players see the game. Set PUBLIC_URL (e.g. https://gravitysolutions.in/ember-cavern) when the game is served
+   from a sub-folder of another domain through a proxy; otherwise the request's own origin and "/" are used. */
+function publicBase(req, env) {
+  if (env.PUBLIC_URL) { const u = new URL(env.PUBLIC_URL); return { origin: u.origin, path: u.pathname.replace(/\/?$/, '/') }; }
+  return { origin: new URL(req.url).origin, path: '/' };
+}
 const json = (data, status = 200, extra = []) => new Response(JSON.stringify(data), {
   status, headers: [['content-type', 'application/json; charset=utf-8'], ['cache-control', 'no-store'], ...extra]
 });
@@ -34,7 +40,7 @@ function getCookie(req, name) {
   }
   return null;
 }
-const cookie = (name, value, maxAge, path = '/') => `${name}=${encodeURIComponent(value)}; Path=${path}; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+const cookie = (name, value, maxAge, path) => `${name}=${encodeURIComponent(value)}; Path=${path}; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 const redirect = (location, cookies = []) => new Response(null, { status: 302, headers: [['location', location], ['cache-control', 'no-store'], ...cookies.map(c => ['set-cookie', c])] });
 
 /* ---------- progress: same rules as the game's own save loader ---------- */
@@ -58,24 +64,24 @@ async function currentUser(req, env) {
   return await env.DB.prepare('SELECT s.user_id AS id, u.provider AS provider FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(await sha256hex(t), now()).first();
 }
-const sameOrigin = (req) => { const o = req.headers.get('origin'); return !o || o === new URL(req.url).origin; };
+const sameOrigin = (req, env) => { const o = req.headers.get('origin'); return !o || o === new URL(req.url).origin || o === publicBase(req, env).origin; };
 
 /* ---------- sign-in ---------- */
 async function authStart(provider, req, env) {
   const p = PROVIDERS[provider], id = env[provider.toUpperCase() + '_CLIENT_ID'];
   if (!p || !id) return json({ error: 'Sign-in is not set up on this server.' }, 503);
-  const origin = new URL(req.url).origin, state = randomToken(16), verifier = randomToken(32);
+  const pub = publicBase(req, env), state = randomToken(16), verifier = randomToken(32);
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(verifier))));
-  const q = new URLSearchParams({ client_id: id, redirect_uri: `${origin}/api/auth/${provider}/callback`, response_type: 'code', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  const q = new URLSearchParams({ client_id: id, redirect_uri: `${pub.origin}${pub.path}api/auth/${provider}/callback`, response_type: 'code', state, code_challenge: challenge, code_challenge_method: 'S256' });
   if (p.scope) q.set('scope', p.scope);
   if (provider === 'google') q.set('prompt', 'select_account');
-  return redirect(p.auth + '?' + q, [cookie('ec_oauth', state + '.' + verifier, 600, '/api/auth/')]);
+  return redirect(p.auth + '?' + q, [cookie('ec_oauth', state + '.' + verifier, 600, pub.path + 'api/auth/')]);
 }
 
-async function providerSubject(provider, code, verifier, origin, env) {
+async function providerSubject(provider, code, verifier, redirectUri, env) {
   const p = PROVIDERS[provider], id = env[provider.toUpperCase() + '_CLIENT_ID'], secret = env[provider.toUpperCase() + '_CLIENT_SECRET'];
   if (!id || !secret) return null;
-  const body = new URLSearchParams({ client_id: id, client_secret: secret, code, redirect_uri: `${origin}/api/auth/${provider}/callback`, grant_type: 'authorization_code', code_verifier: verifier });
+  const body = new URLSearchParams({ client_id: id, client_secret: secret, code, redirect_uri: redirectUri, grant_type: 'authorization_code', code_verifier: verifier });
   const tr = await fetch(p.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body });
   if (!tr.ok) return null;
   const tok = await tr.json();
@@ -95,13 +101,13 @@ async function providerSubject(provider, code, verifier, origin, env) {
 }
 
 async function authCallback(provider, req, env) {
-  const url = new URL(req.url), clearState = cookie('ec_oauth', '', 0, '/api/auth/');
+  const url = new URL(req.url), pub = publicBase(req, env), home = pub.origin + pub.path, clearState = cookie('ec_oauth', '', 0, pub.path + 'api/auth/');
   const [state, verifier] = (getCookie(req, 'ec_oauth') || '').split('.');
   const code = url.searchParams.get('code');
-  if (!PROVIDERS[provider] || !state || !verifier || !code || url.searchParams.get('state') !== state) return redirect('/#signin=failed', [clearState]);
+  if (!PROVIDERS[provider] || !state || !verifier || !code || url.searchParams.get('state') !== state) return redirect(home + '#signin=failed', [clearState]);
   let subject = null;
-  try { subject = await providerSubject(provider, code, verifier, url.origin, env); } catch (e) { subject = null; }
-  if (!subject) return redirect('/#signin=failed', [clearState]);
+  try { subject = await providerSubject(provider, code, verifier, `${home}api/auth/${provider}/callback`, env); } catch (e) { subject = null; }
+  if (!subject) return redirect(home + '#signin=failed', [clearState]);
   const t = now(), key = await sha256hex(provider + ':' + subject + ':' + (env.ID_PEPPER || ''));
   await env.DB.prepare('INSERT OR IGNORE INTO users (provider, subject_hash, created_at) VALUES (?, ?, ?)').bind(provider, key, t).run();
   const user = await env.DB.prepare('SELECT id FROM users WHERE provider = ? AND subject_hash = ?').bind(provider, key).first();
@@ -110,7 +116,7 @@ async function authCallback(provider, req, env) {
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(t),
     env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256hex(token), user.id, t + SESSION_DAYS * 86400)
   ]);
-  return redirect('/#signin=ok', [clearState, cookie('ec_sess', token, SESSION_DAYS * 86400)]);
+  return redirect(home + '#signin=ok', [clearState, cookie('ec_sess', token, SESSION_DAYS * 86400, pub.path)]);
 }
 
 /* ---------- router ---------- */
@@ -130,7 +136,7 @@ async function route({ request: req, env, params }) {
     const row = await env.DB.prepare('SELECT data, updated_at FROM progress WHERE user_id = ?').bind(u.id).first();
     const saved = clean(row ? JSON.parse(row.data) : {});
     if (m === 'GET') return json(saved);
-    if (!sameOrigin(req)) return json({ error: 'Bad origin.' }, 403);
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
     if (row && now() - row.updated_at < WRITE_GAP) return json({ error: 'Too many saves, try again in a moment.' }, 429, [['retry-after', String(WRITE_GAP)]]);
     const text = await req.text(); if (text.length > MAX_BODY) return json({ error: 'Too large.' }, 413);
     let incoming; try { incoming = clean(JSON.parse(text)); } catch (e) { return json({ error: 'Bad data.' }, 400); }
@@ -140,19 +146,19 @@ async function route({ request: req, env, params }) {
     return json(merged);
   }
   if (path === 'logout' && m === 'POST') {
-    if (!sameOrigin(req)) return json({ error: 'Bad origin.' }, 403);
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
     const t = getCookie(req, 'ec_sess'); if (t) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256hex(t)).run();
-    return json({ ok: true }, 200, [['set-cookie', cookie('ec_sess', '', 0)]]);
+    return json({ ok: true }, 200, [['set-cookie', cookie('ec_sess', '', 0, publicBase(req, env).path)]]);
   }
   if (path === 'account' && m === 'DELETE') {
-    if (!sameOrigin(req)) return json({ error: 'Bad origin.' }, 403);
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
     const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM progress WHERE user_id = ?').bind(u.id),
       env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id)
     ]);
-    return json({ ok: true }, 200, [['set-cookie', cookie('ec_sess', '', 0)]]);
+    return json({ ok: true }, 200, [['set-cookie', cookie('ec_sess', '', 0, publicBase(req, env).path)]]);
   }
   return json({ error: 'Not found.' }, 404);
 }

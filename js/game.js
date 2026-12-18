@@ -1252,8 +1252,10 @@ function refreshMenu(){
 /* ============================== OPTIONAL SIGN-IN (Google / GitHub) ==============================
    Only when the site runs with its Cloudflare API (/api/me answers). The browser save stays the main copy:
    signing in just keeps a permanent copy on the server and merges it (best score, most levels, every star). */
+/* the game may live in a sub-folder (e.g. /ember-cavern/): its API sits next to it */
+const BASE_PATH=(typeof location!=='undefined'&&location.pathname?location.pathname:'/').replace(/[^/]*$/,'')||'/';
 const Account={ available:false, signedIn:false, provider:null, providers:[], timer:0, busy:false,
-  api(path,opt){ return fetch('/api/'+path,Object.assign({credentials:'same-origin',cache:'no-store'},opt||{})); },
+  api(path,opt){ return fetch(BASE_PATH+'api/'+path,Object.assign({credentials:'same-origin',cache:'no-store'},opt||{})); },
   async init(){
     if(typeof fetch!=='function'||typeof location==='undefined'||!/^https?:$/.test(location.protocol)) return;
     const h=location.hash||'';
@@ -1304,9 +1306,10 @@ function renderAccount(){
       clearTimeout(delArmed); delArmed=0; Account.deleteAccount(); });
   } else {
     add('span','acct','KEEP YOUR PROGRESS FOREVER (OPTIONAL):');
-    for(const p of Account.providers) btn('aIn_'+p,'SIGN IN WITH '+p.toUpperCase(),()=>{ location.href='/api/auth/'+p+'/start'; });
+    for(const p of Account.providers) btn('aIn_'+p,'SIGN IN WITH '+p.toUpperCase(),()=>{ location.href=BASE_PATH+'api/auth/'+p+'/start'; });
   }
   const a=add('a','plink','PRIVACY'); a.href='privacy.html';
+  const tm=add('a','plink','TERMS'); tm.href='terms.html';
 }
 if(typeof window.addEventListener==='function') window.addEventListener('online',()=>Account.sync());
 

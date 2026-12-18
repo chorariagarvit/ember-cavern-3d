@@ -1,0 +1,12 @@
+# Proxy Worker: puts the Pages project at https://gravitysolutions.in/ember-cavern/
+# Needs gravitysolutions.in to use Cloudflare DNS (proxied, orange cloud). Deploy with:  npx wrangler deploy  (from this folder)
+name = "ember-cavern-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+routes = [
+  { pattern = "gravitysolutions.in/ember-cavern*", zone_name = "gravitysolutions.in" }
+]
+
+[vars]
+PAGES_ORIGIN = "https://ember-cavern-3d.pages.dev"   # your Pages project's address
+PREFIX = "/ember-cavern"

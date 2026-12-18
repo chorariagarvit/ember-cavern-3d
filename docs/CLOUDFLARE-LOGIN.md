@@ -14,7 +14,8 @@ Files involved:
 | `functions/api/[[route]].js` | All API routes (Cloudflare Pages Functions) |
 | `migrations/0001_init.sql` | D1 tables: `users`, `sessions`, `progress` |
 | `wrangler.toml` | Pages project + D1 binding (`DB`) |
-| `privacy.html` | Plain-language privacy page linked from the title screen |
+| `privacy.html`, `terms.html` | Privacy page and Terms of Service, linked from the title screen |
+| `proxy/worker.js`, `proxy/wrangler.toml` | Small Worker that serves the Pages project at `https://gravitysolutions.in/ember-cavern/` |
 
 API (all under `/api/`):
 
@@ -29,6 +30,21 @@ API (all under `/api/`):
 
 Safety built in: HttpOnly + Secure + SameSite=Lax cookies, session tokens stored only as hashes, same-origin
 check on every write, 4 KB body limit, one save per player every 2 s, all values cleaned like the game's own loader.
+
+### Where it is served
+
+The game is published at **`https://gravitysolutions.in/ember-cavern/`**: a sub-folder of an existing domain. The Pages
+project itself lives at `https://ember-cavern-3d.pages.dev/`; the **proxy Worker** (step 5b) forwards
+`gravitysolutions.in/ember-cavern/*` to it. `wrangler.toml` sets `PUBLIC_URL = "https://gravitysolutions.in/ember-cavern"`
+so the API builds the right sign-in callback addresses, cookie paths and return page. (To serve the game at the root of
+its own domain instead, delete `PUBLIC_URL` and the proxy is not needed.)
+
+Registered with Google (already done) and to register with GitHub:
+
+| Provider | Callback URL |
+|---|---|
+| Google | `https://gravitysolutions.in/ember-cavern/api/auth/google/callback` (+ `http://localhost:8788/ember-cavern/api/auth/google/callback`) |
+| GitHub | `https://gravitysolutions.in/ember-cavern/api/auth/github/callback` |
 
 ---
 
@@ -50,20 +66,20 @@ npx wrangler d1 migrations apply ember-cavern --remote
 ## 2. Create the Google sign-in client
 
 1. Open Google Cloud Console → **APIs & Services** → **OAuth consent screen**. Choose **External**, fill in the app
-   name, support contact and the privacy page URL (`https://YOUR-DOMAIN/privacy.html`). Add **no scopes** beyond the
+   name, support contact and the privacy page URL (`https://gravitysolutions.in/ember-cavern/privacy.html`). Add **no scopes** beyond the
    defaults (the game only requests `openid`). Publish the app when ready.
 2. **Credentials** → **Create credentials** → **OAuth client ID** → **Web application**.
-3. Authorized redirect URI: `https://YOUR-DOMAIN/api/auth/google/callback`
-   (add `http://localhost:8788/api/auth/google/callback` for local testing).
+3. Authorized redirect URI: `https://gravitysolutions.in/ember-cavern/api/auth/google/callback`
+   (and `http://localhost:8788/ember-cavern/api/auth/google/callback` for local testing).
 4. Keep the **Client ID** and **Client secret**.
 
 ## 3. Create the GitHub sign-in app
 
 1. GitHub → **Settings** → **Developer settings** → **OAuth Apps** → **New OAuth App**.
-2. Homepage URL: `https://YOUR-DOMAIN/`. Authorization callback URL: `https://YOUR-DOMAIN/api/auth/github/callback`.
+2. Homepage URL: `https://gravitysolutions.in/ember-cavern/`. Authorization callback URL: `https://gravitysolutions.in/ember-cavern/api/auth/github/callback`.
 3. Keep the **Client ID**, then **Generate a new client secret** and keep it.
 
-(For local testing create a second GitHub OAuth app with `http://localhost:8788/api/auth/github/callback`;
+(For local testing create a second GitHub OAuth app with `http://localhost:8788/ember-cavern/api/auth/github/callback`;
 GitHub allows one callback URL per app.)
 
 ## 4. Create the Pages project and set secrets
@@ -97,14 +113,46 @@ A provider whose client ID is missing is simply not offered on the title screen.
 npx wrangler pages deploy .
 ```
 
-(or push to the connected Git branch). Open the site: the title screen now shows **SIGN IN WITH GOOGLE / GITHUB**.
+(or push to the connected Git branch).
+
+## 5b. Put it at gravitysolutions.in/ember-cavern (proxy Worker)
+
+Requirements: `gravitysolutions.in` uses Cloudflare DNS with the website record **proxied** (orange cloud).
+
+1. In `proxy/wrangler.toml`, check `PAGES_ORIGIN` is your Pages address (e.g. `https://ember-cavern-3d.pages.dev`).
+2. Deploy it:
+
+```bash
+cd proxy
+npx wrangler deploy
+```
+
+This adds the route `gravitysolutions.in/ember-cavern*` to the zone. The rest of gravitysolutions.in is not affected.
+3. Open `https://gravitysolutions.in/ember-cavern/`: the title screen now shows **SIGN IN WITH GOOGLE / GITHUB**.
+
+If gravitysolutions.in is **not** on Cloudflare, add the same forwarding on your current server instead, e.g. nginx:
+
+```nginx
+location = /ember-cavern { return 301 /ember-cavern/; }
+location /ember-cavern/ {
+  proxy_pass https://ember-cavern-3d.pages.dev/;
+  proxy_set_header Host ember-cavern-3d.pages.dev;
+  proxy_ssl_server_name on;
+  proxy_redirect / /ember-cavern/;
+}
+```
 
 ## 6. Test locally (optional)
 
+The registered local callback includes `/ember-cavern/`, so run the Pages project and the proxy together:
+
 ```bash
 npx wrangler d1 migrations apply ember-cavern --local
-npx wrangler pages dev .
+npx wrangler pages dev . --port 8789                     # terminal 1
+cd proxy && npx wrangler dev --port 8788 --var PAGES_ORIGIN:http://localhost:8789   # terminal 2
 ```
+
+Then open `http://localhost:8788/ember-cavern/` and set `PUBLIC_URL=http://localhost:8788/ember-cavern` in `.dev.vars`.
 
 Put local secrets in a `.dev.vars` file (never commit it):
 
