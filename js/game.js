@@ -21,15 +21,17 @@ if(typeof THREE==='undefined'){ fatal('Could not load the 3D engine.<br>Check yo
 /* ============================== SAVE DATA (localStorage, no backend) ============================== */
 const Store={
   key:'emberCavern3D.v1',
-  data:{best:0,unlocked:1,muted:false},
+  data:{best:0,unlocked:1,muted:false,stars:[],fx:true},
   load(){ try{ const d=JSON.parse(localStorage.getItem(this.key)||'null');
     if(d&&typeof d==='object'){   /* copy only known fields, and only sane values */
       const b=Math.floor(+d.best), u=Math.floor(+d.unlocked);
       this.data.best=Number.isFinite(b)&&b>0?b:0;
       this.data.unlocked=Number.isFinite(u)?Math.max(1,u):1;
-      this.data.muted=d.muted===true; } }catch(e){} },
+      this.data.muted=d.muted===true;
+      this.data.stars=Array.isArray(d.stars)?d.stars.slice(0,60).map(v=>(Number.isFinite(+v)?(+v|0)&7:0)):[];   /* 1 cleared, 2 all gems, 4 no deaths */
+      this.data.fx=d.fx!==false; } }catch(e){} },
   save(){ try{ localStorage.setItem(this.key,JSON.stringify(this.data)); return true; }catch(e){ return false; } },
-  reset(){ this.data={best:0,unlocked:1,muted:this.data.muted}; this.save(); }
+  reset(){ this.data={best:0,unlocked:1,muted:this.data.muted,stars:[],fx:this.data.fx}; this.save(); }
 };
 Store.load();
 
@@ -421,14 +423,15 @@ function spawn(x,y,color,n,spd){
 }
 /* a floating "+points" label where a monster dies */
 const pops=[], popMats={};
-function popMat(pts){
-  if(!popMats[pts]){ const c=document.createElement('canvas'); c.width=128; c.height=48; const x=c.getContext('2d');
-    if(x){ x.font='bold 32px monospace'; x.textAlign='center'; x.textBaseline='middle'; x.lineWidth=6; x.strokeStyle='#2a1200'; x.strokeText('+'+pts,64,26); x.fillStyle='#ffd23f'; x.fillText('+'+pts,64,26); }
-    const t=keep(new THREE.CanvasTexture(c)); popMats[pts]=keep(new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false})); }
-  return popMats[pts];
+function popMat(label,col){
+  if(!popMats[label]){ const c=document.createElement('canvas'); c.width=192; c.height=48; const x=c.getContext('2d');
+    if(x){ x.font='bold 30px monospace'; x.textAlign='center'; x.textBaseline='middle'; x.lineWidth=6; x.strokeStyle='#2a1200'; x.strokeText(label,96,26); x.fillStyle=col; x.fillText(label,96,26); }
+    const t=keep(new THREE.CanvasTexture(c)); popMats[label]=keep(new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false})); }
+  return popMats[label];
 }
-function popScore(x,y,pts){
-  const m=new THREE.Mesh(geo('PlaneGeometry',1.1,0.42),popMat(pts)); m.position.set(x,y,0.6); scene.add(m); pops.push({m,t:0});
+function popScore(x,y,pts,mult){
+  const label='+'+pts+(mult?' x'+(mult+1):''), col=mult?['#ffd23f','#ffa23f','#ff6a3f','#ff3f8a'][mult]:'#ffd23f';
+  const m=new THREE.Mesh(geo('PlaneGeometry',1.6,0.42),popMat(label,col)); m.position.set(x,y,0.6); scene.add(m); pops.push({m,t:0});
 }
 function updateParts(dt){
   for(let i=pops.length-1;i>=0;i--){ const p=pops[i]; p.t+=dt; p.m.position.y+=dt*1.4; p.m.scale.setScalar(p.t<0.15?0.6+p.t*2.7:Math.max(0.01,1-(p.t-0.6)/0.4));
@@ -738,6 +741,8 @@ function loadLevel(n,custom){
       enemies.push({kind:'wisp',m,x0:cx,y0:y0+0.2,x:cx,y:y0+0.2,xmin:Math.max(a+0.5,cx-3),xmax:Math.min(b+0.5,cx+3),amp:Math.min(amp,0.35),dir:Math.random()<.5?-1:1,sp:1.2*(L.speed||1),w:0.6,h:0.6,warn:0,fireT:2+Math.random()*3,alive:true,ph:Math.random()*6}); }
   }
   levelStartScore=score;
+  if(!custom||custom.grid!==INTER_GRID){ deathsThisLevel=0; gemsInLevel=items.filter(i=>'GRO'.includes(i.ch)).length; }
+  combo.n=0; combo.t=0;
   resetPlayer(true);
   updateHud();
   if(typeof renderer.compile==='function') renderer.compile(scene,camera);   /* build any new shaders now, not mid-play */
@@ -765,6 +770,10 @@ const INTER_GRID=(()=>{ const W=34, rows=[];
     rows.push(row); }
   return rows; })();
 let interNext=-1, interT=0, interJumped=false;
+/* combo: kills and gems within 2 s of each other build x2, x3, x4 */
+const combo={n:0,t:0};
+function comboPoints(base){ if(combo.t>0) combo.n=Math.min(3,combo.n+1); else combo.n=0; combo.t=2; return base*(1+combo.n); }
+let deathsThisLevel=0, gemsInLevel=0;
 function startInterlude(next){
   interNext=next; interT=0; interJumped=false;
   loadLevel(lvlIdx,{name:'',theme:LEVELS[next].theme,grid:INTER_GRID});
@@ -793,7 +802,7 @@ function startGame(n){
 /* ============================== GAMEPLAY ============================== */
 function die(){
   if(state!=='play') return;
-  state='dying'; dieT=0; lives--; P.jetting=false; P.vy=9; P.vx=0; SFX.die();
+  state='dying'; dieT=0; lives--; P.jetting=false; deathsThisLevel++; combo.n=0; combo.t=0; feel(0.32,0.35,0.1,[60,40,60]); P.vy=9; P.vx=0; SFX.die();
   spawn(P.x,P.y+0.8,0xff4040,18,6); spawn(P.x,P.y+0.8,0xffd23f,10,5);
   updateHud();
 }
@@ -858,10 +867,11 @@ function updateBullets(dt){
     b.m.position.x=b.x;
     if(!dead) for(const e of enemies){
       if(e.alive && overlap(b.x-0.17,b.y-0.45,b.x+0.17,b.y+0.35,e.x-e.w/2,e.y,e.x+e.w/2,e.y+e.h)){
-        dead=true; if(e.hp>1){ e.hp--; SFX.hit(); spawn(b.x,b.y,0xffa040,8,3); break; }
+        dead=true; if(e.hp>1){ e.hp--; SFX.hit(); spawn(b.x,b.y,0xffa040,8,3); feel(0.07,0.12,0,15); break; }
         if(e.beam) removeBeam(e);
-        const pts=MONSTER_PTS[e.kind]||100;
-        e.alive=false; e.m.visible=false; score+=pts; popScore(e.x,e.y+e.h+0.3,pts); SFX.hit(); spawn(e.x,e.y+0.3,{ufo:0x6ef0ff,bat:0xff5060,totem:0xff9a40,wisp:0xbff0ff}[e.kind]||0xb06aff,14,5); updateHud(); break;
+        const pts=comboPoints(MONSTER_PTS[e.kind]||100);
+        e.alive=false; e.m.visible=false; score+=pts; popScore(e.x,e.y+e.h+0.3,pts,combo.n);
+        feel(0.14,0.18,0.05,25); SFX.hit(); spawn(e.x,e.y+0.3,{ufo:0x6ef0ff,bat:0xff5060,totem:0xff9a40,wisp:0xbff0ff}[e.kind]||0xb06aff,14,5); updateHud(); break;
       }
     }
     if(dead){ freeMesh(b.m); bullets.splice(i,1); }
@@ -974,7 +984,9 @@ function checkItems(){
   for(const it of items){
     if(it.taken) continue;
     if(overlap(P.x-0.25,P.y,P.x+0.25,P.y+1.5,it.x-it.r,it.y-it.r,it.x+it.r,it.y+it.r)){
-      it.taken=true; it.m.visible=false; score+=(it.ch==='J'&&P.hadJet)?0:it.pts;
+      it.taken=true; it.m.visible=false;
+      if('GRO'.includes(it.ch)&&state==='play'){ const pts=comboPoints(it.pts); score+=pts; if(combo.n>0) popScore(it.x,it.y+0.6,pts,combo.n); }
+      else score+=(it.ch==='J'&&P.hadJet)?0:it.pts;
       if(it.ch==='T'){ hasTrophy=true; SFX.trophy(); spawn(it.x,it.y+0.3,0xffd23f,30,7); toast('TROPHY!<br>NOW GO TO THE DOOR',2400); if(door){ door.open=true; door.m.userData.light.intensity=1.4; door.m.userData.panel.material.color.setHex(0x2fe06a); door.m.userData.panel.material.emissive.setHex(0x14803a);} }
       else if(it.ch==='J'){ P.fuel=FUEL_MAX; P.hadJet=true; hero.jet.visible=true; SFX.power(); spawn(it.x,it.y,0xff9a2a,16,5); toast('JETPACK!<br>HOLD JUMP TO FLY',2200); }
       else if(it.ch==='P'){ P.gun=true; P.ammo=Math.min(12,P.ammo+6); hero.gun.visible=true; SFX.power(); spawn(it.x,it.y,0xcfd6e6,16,5); toast('REVOLVER!<br>6 BULLETS - PRESS X TO SHOOT',2400); }
@@ -994,8 +1006,12 @@ function checkDoor(dt){
   if(!door) return;
   if(P.onGround&&overlap(P.x-0.2,P.y,P.x+0.2,P.y+1.4,door.x-0.4,door.y,door.x+0.4,door.y+1.8)){
     if(hasTrophy){
-      state='clear'; clearT=0; score+=1000; recordProgress(true); SFX.win(); updateHud(); spawn(door.x,door.y+1,0x6dff8a,30,7);
-      toast('LEVEL COMPLETE!<br>+1000',2400);
+      state='clear'; clearT=0; score+=1000;
+      const allGems=items.filter(i=>'GRO'.includes(i.ch)&&i.taken).length>=gemsInLevel, got=1|(allGems?2:0)|(deathsThisLevel===0?4:0);
+      if(!customMode){ const st=Store.data.stars; while(st.length<LEVELS.length) st.push(0); st[lvlIdx]|=got; }
+      recordProgress(true); SFX.win(); updateHud(); spawn(door.x,door.y+1,0x6dff8a,30,7); feel(0.1,0.25,0,[30,30,30]);
+      const n=(got&1)+((got>>1)&1)+((got>>2)&1);
+      toast('LEVEL COMPLETE!<br>'+'\u2605'.repeat(n)+'\u2606'.repeat(3-n)+'<br><span style="font-size:10px">'+(allGems?'ALL GEMS':'MISSED GEMS')+' \u00b7 '+(deathsThisLevel?'DIED '+deathsThisLevel+'x':'NO DEATHS')+'</span>',2600);
     } else if(doorMsgCd<=0){ toast('YOU NEED THE TROPHY FIRST!',1500); SFX.no(); doorMsgCd=2; }
   }
   doorMsgCd-=dt||1/60;
@@ -1070,15 +1086,23 @@ function updateCamera(dt){
   const ty=H/2+0.4+(P.y-H/2)*0.22-(document.body.classList.contains('touch')?0.7:0);
   if(camSnap||!camD){ camX=tx; camY=ty; camD=d; camSnap=false; }
   else { const k=1-Math.pow(0.0015,dt); camX+=(tx-camX)*k; camY+=(ty-camY)*k; camD+=(d-camD)*(1-Math.pow(0.02,dt)); }   /* zoom changes ease in */
-  camera.position.set(camX,camY+1.4,camD);
+  let sx=0, sy=0; if(shakeT>0){ shakeT-=dt; const k=shakeAmp*Math.max(0,shakeT/shakeDur); sx=(Math.random()*2-1)*k; sy=(Math.random()*2-1)*k; }
+  camera.position.set(camX+sx,camY+1.4+sy,camD);
   if(scene.fog){ scene.fog.near=camD+4; scene.fog.far=camD+42; }      /* same look on portrait phones as on landscape */
-  camera.lookAt(camX,camY,0);
+  camera.lookAt(camX+sx,camY+sy,0);
 }
 
 /* ============================== MAIN LOOP ============================== */
-let last=performance.now(), physAcc=0;
+let last=performance.now(), physAcc=0, hitStopT=0, shakeT=0, shakeDur=0, shakeAmp=0;
+/* screen shake, a tiny freeze on hits and phone vibration; all off when EFFECTS is off */
+function feel(amp,dur,stop,buzz){
+  if(!Store.data.fx) return;
+  if(amp>shakeAmp*(shakeT/(shakeDur||1))){ shakeAmp=amp; shakeT=shakeDur=dur; }
+  hitStopT=Math.max(hitStopT,stop||0);
+  if(buzz&&typeof navigator.vibrate==='function'){ try{ navigator.vibrate(buzz); }catch(_){} }
+}
 function stepPlay(h){
-  P.safeT-=h; updatePlayer(h); updateEnemies(h);
+  P.safeT-=h; if(combo.t>0){ combo.t-=h; if(combo.t<=0) combo.n=0; } updatePlayer(h); updateEnemies(h);
   if(state==='play'){ updateBullets(h); updateEnemyShots(h); checkItems(); checkHazards(); }
   if(state==='play') checkDoor(h);
   if(P.y<-3&&state==='play') die();
@@ -1090,7 +1114,7 @@ function frame(now){
   let dt=(now-last)/1000; last=now; if(dt>0.05) dt=0.05; if(dt<=0) dt=0.001;
   if(state==='play'||state==='interlude'){
     /* physics runs in fixed 1/120 s steps, so jumps, jetpack and timing windows are the same on every screen */
-    physAcc=Math.min(physAcc+dt,0.1);
+    if(hitStopT>0) hitStopT-=dt; else physAcc=Math.min(physAcc+dt,0.1);   /* hit-freeze pauses the physics clock, not the loop */
     while(physAcc>=STEP){ physAcc-=STEP;
       P.px=P.x; P.py=P.y; for(const e of enemies){ e.px=e.x; e.py=e.y; }    /* remember where things were, for smooth drawing */
       if(state==='play') stepPlay(STEP); else if(state==='interlude') updateInterlude(STEP); else { physAcc=0; break; } }
@@ -1210,10 +1234,13 @@ function recordProgress(cleared){
   if(!Store.save()&&!saveWarned){ saveWarned=true; toast('PROGRESS CANNOT BE SAVED<br>IN THIS BROWSER MODE',3000); }
 }
 function refreshMenu(){
-  $('oBest').textContent='HIGH SCORE '+String(Store.data.best).padStart(6,'0')+'  -  LEVELS UNLOCKED '+Store.data.unlocked+'/'+LEVELS.length;
+  const totalStars=Store.data.stars.reduce((t,v)=>t+((v|0)&1)+(((v|0)>>1)&1)+(((v|0)>>2)&1),0);
+  $('oBest').textContent='HIGH SCORE '+String(Store.data.best).padStart(6,'0')+'  -  LEVELS '+Store.data.unlocked+'/'+LEVELS.length+'  -  \u2605 '+totalStars+'/'+LEVELS.length*3;
   const box=$('oLevels'); box.innerHTML='';
   for(let i=0;i<LEVELS.length;i++){
-    const b=document.createElement('button'); b.className='pbtn lv'; b.textContent=i+1; b.title=LEVELS[i].name;
+    const b=document.createElement('button'); b.className='pbtn lv'; b.title=LEVELS[i].name;
+    const sv=Store.data.stars[i]|0, ns=(sv&1)+((sv>>1)&1)+((sv>>2)&1);
+    b.innerHTML=(i+1)+'<span class="st">'+(sv?'\u2605'.repeat(ns)+'\u2606'.repeat(3-ns):'&nbsp;')+'</span>';
     if(i>=Store.data.unlocked){ b.disabled=true; b.classList.add('lock'); }
     b.addEventListener('pointerdown',e=>e.stopPropagation());
     b.addEventListener('click',()=>{ initAudio(); startGame(i); });
@@ -1247,7 +1274,7 @@ function edSave(){
   try{ localStorage.setItem(ED_KEY,JSON.stringify({rows:edSerialize(),theme:ed.theme})); return true; }catch(e){ return false; }
 }
 let edSaveWarned=false;
-function edAutoSave(){ if(!edSave()&&!edSaveWarned){ edSaveWarned=true; toast('LEVEL NOT SAVED IN THIS BROWSER<br>USE EXPORT TO KEEP IT',3200); } }
+function edAutoSave(){ if(ed.shared) return; if(!edSave()&&!edSaveWarned){ edSaveWarned=true; toast('LEVEL NOT SAVED IN THIS BROWSER<br>USE EXPORT TO KEEP IT',3200); } }
 function edSnap(){ ed.undo.push(edSerialize().join('\n')); if(ed.undo.length>60) ed.undo.shift(); }
 function edUndo(){
   if(!ed.undo.length){ edMsg('Nothing to undo.'); return; }
@@ -1357,7 +1384,7 @@ $('eW-').addEventListener('click',()=>edResize(-4));
 $('eW+').addEventListener('click',()=>edResize(4));
 $('eTheme').addEventListener('change',e=>{ ed.theme=+e.target.value; });
 $('ePlay').addEventListener('click',()=>playCustom(false));
-$('eSave').addEventListener('click',()=>edMsg(edSave()?'Saved in this browser.':'Could not save here - use EXPORT to keep your level.'));
+$('eSave').addEventListener('click',()=>{ ed.shared=false; edMsg(edSave()?'Saved in this browser.':'Could not save here - use EXPORT to keep your level.'); });
 let clearArmed=0;
 $('eClear').addEventListener('click',()=>{
   const b=$('eClear');
@@ -1372,19 +1399,53 @@ $('eExport').addEventListener('click',()=>{
   let ok=false; try{ navigator.clipboard.writeText(eText.value).then(()=>edMsg('Level text copied. Keep it somewhere safe!'),()=>edMsg('Level text is in the box below - copy it.')); ok=true; }catch(e){}
   if(!ok) edMsg('Level text is in the box below - copy it.');
 });
-$('eImport').addEventListener('click',()=>{
-  let raw=eText.value.replace(/\t/g,'    ').split(/\r?\n/), theme=ed.theme;
+/* parse level text (IMPORT box or a shared link): returns {lines,theme} or {err} */
+function edParseText(text,theme){
+  let raw=String(text).replace(/\t/g,'    ').split(/\r?\n/);
   while(raw.length&&raw[0]==='') raw.shift(); while(raw.length&&raw[raw.length-1]==='') raw.pop();   /* rows of spaces still count */
   if(raw.length&&/^\s*THEME:/i.test(raw[0])){ theme=Math.max(0,Math.min(2,parseInt(raw[0].trim().slice(6))||0)); raw.shift(); }
   let lines=raw.map(l=>l.trim()).filter(l=>l.length);
   if(lines.length!==ED_ROWS&&raw.length===ED_ROWS) lines=raw.map(l=>l.replace(/\s+$/,'').replace(/ /g,'.'));   /* spaces used for empty cells */
   lines=lines.map(l=>l.replace(/W/g,'w'));
-  if(lines.length!==ED_ROWS){ edMsg('Import needs exactly '+ED_ROWS+' rows of text (found '+lines.length+'). Use . for empty cells.'); return; }
-  for(const l of lines) for(const ch of l) if(VALID.indexOf(ch)<0){ edMsg('Unknown character "'+ch+'" in the level text.'); return; }
+  if(lines.length!==ED_ROWS) return {err:'Import needs exactly '+ED_ROWS+' rows of text (found '+lines.length+'). Use . for empty cells.'};
+  for(const l of lines) for(const ch of l) if(VALID.indexOf(ch)<0) return {err:'Unknown character "'+ch+'" in the level text.'};
   const w=Math.max(...lines.map(l=>l.length));
-  if(w<ED_MINW||w>ED_MAXW){ edMsg('Level width must be between '+ED_MINW+' and '+ED_MAXW+'.'); return; }
-  edSnap(); edLoadRows(lines,theme); edDraw(); edMsg('Imported. UNDO goes back.');
+  if(w<ED_MINW||w>ED_MAXW) return {err:'Level width must be between '+ED_MINW+' and '+ED_MAXW+'.'};
+  return {lines,theme};
+}
+$('eImport').addEventListener('click',()=>{
+  const r=edParseText(eText.value,ed.theme); if(r.err){ edMsg(r.err); return; }
+  edSnap(); edLoadRows(r.lines,r.theme); edDraw(); edMsg('Imported. UNDO goes back.');
 });
+/* ---- share a level by link: the level travels inside the link itself (no server) ----
+   format: #L=<base64url of "1|theme|row/row/..."> with runs of 3+ equal tiles written as tile+count (tiles are never digits) */
+const SHARE_MAX=6000;
+function edPack(){ const rows=edSerialize().map(r=>r.replace(/(.)\1{2,}/g,(m,c)=>c+m.length)); return '1|'+ed.theme+'|'+rows.join('/'); }
+function b64url(str){ return btoa(str).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64url(str){ str=str.replace(/-/g,'+').replace(/_/g,'/'); while(str.length%4) str+='='; return atob(str); }
+function edShareLink(){ return location.origin+location.pathname+'#L='+b64url(edPack()); }
+function edUnpack(code){
+  if(typeof code!=='string'||code.length>SHARE_MAX||!/^[A-Za-z0-9_-]+$/.test(code)) return {err:'This share link is broken or too long.'};
+  let txt; try{ txt=unb64url(code); }catch(e){ return {err:'This share link is broken.'}; }
+  const m=/^1\|([0-9])\|([^|]*)$/.exec(txt); if(!m) return {err:'This share link is broken.'};
+  const rows=m[2].split('/').map(r=>r.replace(/(\D)(\d+)/g,(x,c,n)=>{ n=+n; return n>ED_MAXW?'':c.repeat(n); }));
+  return edParseText(rows.join('\n'),Math.max(0,Math.min(2,+m[1])));
+}
+$('eShare').addEventListener('click',()=>{
+  const err=edValidate(); if(err){ edMsg('Fix this before sharing: '+err); return; }
+  const link=edShareLink(); eText.value=link; try{ eText.select(); }catch(_){}
+  let ok=false; try{ navigator.clipboard.writeText(link).then(()=>edMsg('Share link copied! Anyone who opens it can play your level.'),()=>edMsg('Share link is in the box below - copy it.')); ok=true; }catch(e){}
+  if(!ok) edMsg('Share link is in the box below - copy it.');
+});
+/* opening a share link: load the level into the editor, but never over the player's own saved level */
+function openSharedFromHash(){
+  const h=(typeof location!=='undefined'&&location.hash)||''; if(h.slice(0,3)!=='#L=') return;
+  try{ if(typeof history!=='undefined'&&history.replaceState) history.replaceState(null,'',location.pathname+location.search); }catch(_){}
+  const r=edUnpack(h.slice(3));
+  if(r.err){ toast(r.err.toUpperCase(),2600); return; }
+  edLoadRows(r.lines,r.theme); ed.shared=true; ed.undo=[];
+  openEditor(); edMsg('Shared level loaded. TEST PLAY to try it - press SAVE to keep it (your own level is untouched until then).');
+}
 
 /* title-screen buttons */
 ['oNew','oEdit','oCustom','oReset'].forEach(id=>$(id).addEventListener('pointerdown',e=>e.stopPropagation()));
@@ -1424,16 +1485,20 @@ function goMainMenu(){
 $('hMenu').addEventListener('click',e=>{ e.currentTarget.blur(); requestPause(); });
 $('pResume').addEventListener('click',resumeGame);
 $('pMenu').addEventListener('click',goMainMenu);
+function fxLabel(){ $('pFx').textContent='EFFECTS: '+(Store.data.fx?'ON':'OFF'); }
+$('pFx').addEventListener('click',()=>{ Store.data.fx=!Store.data.fx; Store.save(); fxLabel(); shakeT=0; hitStopT=0; });
+fxLabel();
 $('pRestart').addEventListener('click',()=>{
   pauseEl.style.display='none'; Object.keys(input).forEach(k=>input[k]=false); pausedFrom='play';
   if(customMode){ playCustom(false); return; }
-  lives--; updateHud();
+  lives--; deathsThisLevel++; updateHud();
   if(lives<=0){ state='over'; pauseRequested=false; recordProgress(false); showOverlay('GAME OVER','FINAL SCORE '+String(score).padStart(6,'0'),'Your hero met a dangerous end.<br>Try again?',TAP()+' TO RETRY LEVEL '+(lvlIdx+1)); return; }
-  score=levelStartScore; loadLevel(lvlIdx); enterPlay(); toast('RESTART - LEVEL '+(lvlIdx+1)+'<br>'+lives+' LIVES LEFT',1800);
+  score=levelStartScore; const keepDeaths=deathsThisLevel; loadLevel(lvlIdx); deathsThisLevel=keepDeaths; enterPlay(); toast('RESTART - LEVEL '+(lvlIdx+1)+'<br>'+lives+' LIVES LEFT',1800);
 });
 $('pEditor').addEventListener('click',()=>{ pauseEl.style.display='none'; openEditor(); });
 
 /* ============================== BOOT ============================== */
 loadLevel(0); state='title'; updateHud(); refreshMenu();
+openSharedFromHash();                                   /* a #L= share link opens that level in the editor */
 requestAnimationFrame(frame);
 })();

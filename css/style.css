@@ -77,3 +77,4 @@
     #ePal .pbtn{flex:none}
     #editor .hint{display:none}
   }
+  .pbtn.lv .st{display:block;font-size:7px;line-height:1;margin-top:3px;color:#ffd23f;letter-spacing:-1px;font-family:monospace}
