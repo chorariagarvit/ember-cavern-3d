@@ -100,17 +100,30 @@ const LEVELS = [
 function mulberry(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return((t^t>>>14)>>>0)/4294967296; }; }
 const ADJ=['EMBER','FROZEN','MOSSY','CRIMSON','HOLLOW','SUNKEN','GLOOMY','RUSTY','SHADOW','CRYSTAL','THUNDER','VELVET'];
 const NOUN=['CELLAR','TUNNELS','CAVERNS','VAULTS','DEPTHS','RUINS','CRYPT','MINES','HALLS','PASSAGE'];
+const RICH_THEMES=[
+  { brick:'#d48c3b', mortar:'#6e3d12', bg:0x221208, back:0x9e6e3a, amb:0xffd8a8, key:0xffe4a3, dust:0xffd27a, sand:true },  /* Desert Dunes */
+  { brick:'#c96832', mortar:'#5c240c', bg:0x1b0b08, back:0x8a4730, amb:0xf2b591, key:0xffcc99, dust:0xffa060, sand:true },  /* Sunset Canyon */
+  { brick:'#2a9d8f', mortar:'#0f423d', bg:0x081a1c, back:0x367570, amb:0x9ef0e8, key:0xd4fff9, dust:0x7ff5ea, sand:false }, /* Turquoise Oasis */
+  { brick:'#e0b050', mortar:'#785316', bg:0x1f1606, back:0x997a38, amb:0xffe6a6, key:0xfff0b8, dust:0xffe08a, sand:true },  /* Golden Pyramid */
+  { brick:'#3b8c52', mortar:'#14381f', bg:0x07180c, back:0x3f704c, amb:0x9be8b0, key:0xd2ffe0, dust:0x88f59a, sand:false }, /* Emerald Ruins */
+  { brick:'#8e4ec6', mortar:'#321452', bg:0x140822, back:0x66408f, amb:0xd4b0ff, key:0xecd6ff, dust:0xc792ff, sand:false }, /* Royal Amethyst */
+  { brick:'#3672c9', mortar:'#122d5c', bg:0x061224, back:0x3d5c94, amb:0xa3c8ff, key:0xd6e8ff, dust:0x7ec8ff, sand:false }, /* Cobalt Depths */
+  { brick:'#d44d68', mortar:'#5c1426', bg:0x1e0810, back:0x8a3a4c, amb:0xffb0c2, key:0xffd9e2, dust:0xff8aa6, sand:false }, /* Rose Quartz */
+  { brick:'#c95b2a', mortar:'#571d08', bg:0x1c0806, back:0x7d3a24, amb:0xffb891, key:0xffd4b3, dust:0xff8838, sand:true },  /* Volcanic Ember */
+  { brick:'#2f8c7a', mortar:'#103b33', bg:0x061a16, back:0x3a6e64, amb:0x9ee8da, key:0xccfff5, dust:0x6ff0d8, sand:false }, /* Jade Temple */
+  { brick:'#b87642', mortar:'#522f14', bg:0x1a0f06, back:0x825938, amb:0xf2c9a2, key:0xffe4c4, dust:0xf2c480, sand:true },  /* Sandstone Crypt */
+  { brick:'#5c6bc0', mortar:'#222959', bg:0x0a0d22, back:0x4b548f, amb:0xb8c2ff, key:0xe0e6ff, dust:0x96a8ff, sand:false }  /* Obsidian Twilight */
+];
 function genTheme(n){
-  const h=((n*47)%360)/360, C=(hh,ss,ll)=>new THREE.Color().setHSL(((hh%1)+1)%1,ss,ll);
-  return { brick:'#'+C(h,0.5,0.42).getHexString(), mortar:'#'+C(h,0.55,0.15).getHexString(), bg:C(h+0.02,0.5,0.06).getHex(),
-           back:C(h,0.25,0.4).getHex(), amb:C(h,0.3,0.68).getHex(), key:C(h+0.05,0.6,0.85).getHex() };
+  return RICH_THEMES[((n%RICH_THEMES.length)+RICH_THEMES.length)%RICH_THEMES.length];
 }
 /* A level must be beatable: walk/jump/climb from the Start to the Trophy (a jetpack may be needed) and on to the Door.
    Conservative jump model in tiles: up 2 -> 3 across, up 1 or level -> 4 across, falling further -> a little more.
-   Ladders (L) allow vertical climbing; secret walls (H) are passable; crumbling blocks (C) are solid enough to jump off. */
+   Ladders (L) allow vertical climbing; secret walls (H) are passable; crumbling blocks (C) are solid enough to jump off.
+   Quicksand (Q) can be crossed briefly, so keep pits short in genLevel(). */
 function levelSolvable(g){
   const H=g.length, W=g[0].length, id=(c,r)=>r*W+c;
-  const solid=(c,r)=>c<0||c>=W||r<0||r>=H||g[r][c]==='#'||g[r][c]==='C';
+  const solid=(c,r)=>c<0||c>=W||r<0||r>=H||g[r][c]==='#'||g[r][c]==='C'||g[r][c]==='Q';
   const isLad=(c,r)=>c>=0&&c<W&&r>=0&&r<H&&g[r][c]==='L';
   const ok=(c,r)=>c>=0&&c<W&&r>=1&&r<H-1&&!solid(c,r)&&!solid(c,r-1)&&(solid(c,r+1)||isLad(c,r))&&!'^~w'.includes(g[r][c]);
   const stand=[]; for(let r=1;r<H-1;r++) for(let c=0;c<W;c++) if(ok(c,r)) stand.push([c,r]);
@@ -187,9 +200,15 @@ function buildMultiFloorLevel(n,attempt){
     const hc=i+7;
     if(nearShaft(hc)||nearShaft(hc+1)||hc<8||hc>W-12) continue;
     if(R()<0.55){
-      /* ground floor hazard strip */
-      set(11,hc,pit); if(R()<0.5&&!nearShaft(hc+1)) set(11,hc+1,pit);
-      set(9,hc,'G');
+      /* ground floor hazard strip: fire/water pit or sinking quicksand! */
+      const useSand=n>=4 && R()<0.45;
+      if(useSand){
+        set(11,hc,'Q'); if(!nearShaft(hc+1)) set(11,hc+1,'Q');
+        set(10,hc,'G');
+      } else {
+        set(11,hc,pit); if(R()<0.5&&!nearShaft(hc+1)) set(11,hc+1,pit);
+        set(9,hc,'G');
+      }
     } else if(n>=10){
       /* crumbling floor section on 2nd story */
       set(6,hc,'C'); if(!nearShaft(hc+1)) set(6,hc+1,'C');
@@ -351,7 +370,8 @@ function buildLevel(n,attempt){
     else if(kind==='down'){ const dh=Math.min(10-fl,ri(1,3)); fl+=dh; for(let i=0;i<3;i++) ground(x+i,fl); set(fl,x+2,'G'); x+=3; }
     else if(kind==='pit'){
       const rise=fl>7&&R()<0.3?1:0, w=rise?2:ri(2,tier>=2?3:2+(R()<0.5?1:0));
-      for(let i=0;i<w;i++){ pitAt(x+i); set(fl-2,x+i,'G'); } x+=w; fl-=rise; }
+      const useQ=fl===10 && R()<0.38;
+      for(let i=0;i<w;i++){ set(11,x+i,useQ?'Q':pit); set(fl-(useQ?1:2),x+i,'G'); } x+=w; fl-=rise; }
     else if(kind==='stones'){
       const k=ri(2,2+tier); let h=fl;
       for(let j=0;j<k;j++){ const gw=(tier>=2&&R()<0.6)||R()<0.35?2:1; for(let i=0;i<gw;i++) pitAt(x+i); x+=gw;
@@ -547,7 +567,8 @@ const SFX={
   oneUp:()=>{ [523,659,784,1047,1319,1568].forEach((f,i)=>beep(f,.09,'triangle',.065,0,i*.06)); },
   warp:()=>{ [260,390,520,780,1040,1560].forEach((f,i)=>beep(f,.09,'sine',.05,120,i*.05)); },
   crumble:()=>{ beep(190,.09,'square',.035,-90); beep(120,.12,'sawtooth',.03,-50,.06); },
-  bossHit:()=>{ beep(220,.14,'sawtooth',.06,-110); beep(150,.18,'square',.04,-60,.03); }
+  bossHit:()=>{ beep(220,.14,'sawtooth',.06,-110); beep(150,.18,'square',.04,-60,.03); },
+  sand:()=>{ beep(110,.08,'sawtooth',.022,-35); }
 };
 function syncMuteUi(){
   const hm=$('hMute'), pm=$('pMute'), pa=$('pAmb');
@@ -711,10 +732,10 @@ function updateParts(dt){
 
 /* ============================== GAME STATE ============================== */
 const LIFE_STEP=20000;
-const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,jetOn:false,climbing:false,shootT:0,ammo:0,emptyCd:0,hadJet:false,safeT:0,fireHeld:false,jetHeld:false,slowT:0};
+const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,jetOn:false,climbing:false,shootT:0,ammo:0,emptyCd:0,hadJet:false,safeT:0,fireHeld:false,jetHeld:false,slowT:0,sinkT:0,sandSfxCd:0,stepDustCd:0};
 let state='title', lvlIdx=0, score=0, lives=3, nextLifeScore=LIFE_STEP, levelStartScore=0, hasTrophy=false;
 let W=0,H=0, solidGrid=[], ladderGrid=[], items=[], hazards=[], enemies=[], bullets=[], door=null, startPos={x:2,y:1};
-let warps=[], platforms=[], crumbles=[], secretWalls=[], activeBoss=null;
+let warps=[], platforms=[], crumbles=[], secretWalls=[], quicksands=[], dustPts=null, dustSand=false, activeBoss=null;
 let levelGroup=null, dieT=0, clearT=0, time=0, doorMsgCd=0, pauseRequested=false;
 const input={left:false,right:false,down:false,jump:false,fire:false,jet:false};
 function addScore(pts){
@@ -976,12 +997,46 @@ function makeDoor(){
   return g;
 }
 
+function sandTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=64; const x=c.getContext('2d');
+  x.fillStyle='#c99238'; x.fillRect(0,0,64,64);
+  for(let y=0;y<64;y+=6){
+    x.fillStyle=y%12===0?'#e0b254':'#ad7624';
+    x.beginPath(); x.moveTo(0,y);
+    for(let px=0;px<=64;px+=8) x.lineTo(px,y+Math.sin(px/8)*2);
+    x.lineTo(64,y+4); x.lineTo(0,y+4); x.closePath(); x.fill();
+  }
+  for(let i=0;i<70;i++){
+    x.fillStyle=i%2?'#f2cb72':'#7a5014';
+    x.fillRect(Math.floor(Math.random()*64),Math.floor(Math.random()*64),2,2);
+  }
+  const t=new THREE.CanvasTexture(c); t.magFilter=THREE.NearestFilter; t.wrapS=t.wrapT=THREE.RepeatWrapping; return t;
+}
+let _sandTex=null;
+function makeQuicksand(){
+  if(!_sandTex) _sandTex=keep(sandTexture());
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(geo('BoxGeometry',1,0.92,1.8),new THREE.MeshLambertMaterial({color:0xffffff,map:_sandTex,emissive:0x2b1b05}));
+  body.position.y=0.46; g.add(body);
+  const surf=new THREE.Mesh(geo('PlaneGeometry',1,1.6),new THREE.MeshBasicMaterial({color:0xf0c25d,transparent:true,opacity:0.7,side:THREE.DoubleSide}));
+  surf.rotation.x=-Math.PI/2; surf.position.y=0.95; g.add(surf);
+  g.userData.body=body; g.userData.surf=surf; g.userData.tex=_sandTex;
+  return g;
+}
 function solidAt(cx,cy){
   const r=H-1-cy;
   if(cx<0||cx>=W||r<0||r>=H) return true;
   if(solidGrid[r][cx]) return true;
   for(const cr of crumbles) if(!cr.gone && cr.cx===cx && cr.cy===cy) return true;
   return false;
+}
+function quicksandAt(cx,cy){
+  for(const q of quicksands) if(q.cx===cx && q.cy===cy) return q;
+  return null;
+}
+function onQuicksand(){
+  const cy=Math.floor(P.y-0.08);
+  return !!(quicksandAt(Math.floor(P.x-0.18),cy)||quicksandAt(Math.floor(P.x+0.18),cy));
 }
 function ladderAt(cx,cy){
   const r=H-1-cy;
@@ -1030,10 +1085,10 @@ function loadLevel(n,custom){
   const th=L.theme;
   scene.background=new THREE.Color(th.bg); scene.fog=new THREE.Fog(th.bg,22,60);
   ambient.color.setHex(th.amb); keyLight.color.setHex(th.key);
-  doorLight.intensity=0; solidGrid=[]; ladderGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; warps=[]; platforms=[]; crumbles=[]; secretWalls=[]; activeBoss=null; door=null; hasTrophy=false; doorMsgCd=0;
+  doorLight.intensity=0; solidGrid=[]; ladderGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; warps=[]; platforms=[]; crumbles=[]; secretWalls=[]; quicksands=[]; activeBoss=null; door=null; hasTrophy=false; doorMsgCd=0;
   /* tiles */
   const tiles=[];
-  for(let r=0;r<H;r++){ solidGrid.push([]); ladderGrid.push([]); for(let c=0;c<W;c++){ const ch=rows[r][c]; const s=ch==='#'; solidGrid[r].push(s); ladderGrid[r].push(ch==='L'); if(s) tiles.push([c,H-1-r]); } }
+  for(let r=0;r<H;r++){ solidGrid.push([]); ladderGrid.push([]); for(let c=0;c<W;c++){ const ch=rows[r][c]; const s=ch==='#'||ch==='Q'; solidGrid[r].push(s); ladderGrid[r].push(ch==='L'); if(ch==='#') tiles.push([c,H-1-r]); } }
   for(let r=-4;r<H+4;r++) for(let c=-4;c<W+4;c++){ if(c<0||c>=W||r<0||r>=H) tiles.push([c,H-1-r]); }
   if(TILE_MAT.map) TILE_MAT.map.dispose(); TILE_MAT.map=brickTexture(th.brick,th.mortar);
   const inst=new THREE.InstancedMesh(geo('BoxGeometry',1,1,2),TILE_MAT,tiles.length);
@@ -1046,11 +1101,17 @@ function loadLevel(n,custom){
   if(BACK_MAT.map) BACK_MAT.map.dispose(); BACK_MAT.map=brickTexture(th.brick,th.mortar); BACK_MAT.map.repeat.set((W+16)/2,(H+10)/2); BACK_MAT.color.setHex(th.back);
   const back=new THREE.Mesh(new THREE.PlaneGeometry(W+16,H+10),BACK_MAT);
   back.position.set(W/2,H/2,-1.0); levelGroup.add(back);
-  /* dust */
+  /* ambient biome dust / blowing desert sand */
+  dustSand=!!th.sand;
+  const dCount=dustSand?220:140;
   const pg=new THREE.BufferGeometry(), pv=[];
-  for(let i=0;i<120;i++) pv.push(Math.random()*W,Math.random()*H,-0.8+Math.random()*3.5);
+  for(let i=0;i<dCount;i++) pv.push(Math.random()*W,Math.random()*H,-0.8+Math.random()*3.8);
   pg.setAttribute('position',new THREE.Float32BufferAttribute(pv,3));
-  levelGroup.add(new THREE.Points(pg,DUST_MAT));
+  DUST_MAT.color.setHex(th.dust||(dustSand?0xffd27a:0xffffff));
+  DUST_MAT.size=dustSand?0.11:0.075;
+  DUST_MAT.opacity=dustSand?0.62:0.48;
+  dustPts=new THREE.Points(pg,DUST_MAT);
+  levelGroup.add(dustPts);
   /* entities */
   for(let r=0;r<H;r++) for(let c=0;c<W;c++){
     const ch=rows[r][c], y0=H-1-r, cx=c+0.5;
@@ -1067,6 +1128,10 @@ function loadLevel(n,custom){
       const m=new THREE.Mesh(geo('BoxGeometry',1.6,0.38,1.5),mat('MeshPhongMaterial',{color:0x7f8ca8,emissive:0x1e283b,shininess:80}));
       m.position.set(cx,y0+0.8,0); levelGroup.add(m);
       platforms.push({m,x0:cx,x:cx,y:y0+0.8,px:cx,dx:0,w:1.6,h:0.38,amp:1.6,spd:1.5*(L.speed||1),ph:Math.random()*6});
+    }
+    else if(ch==='Q'){
+      const m=makeQuicksand(); m.position.set(cx,y0,0); levelGroup.add(m);
+      quicksands.push({m,cx:c,cy:y0,x:cx,y:y0,ph:c*0.9+r*0.5});
     }
     else if(ch==='C'){
       const m=new THREE.Mesh(geo('BoxGeometry',1,1,1.7),new THREE.MeshLambertMaterial({color:0xb89668,emissive:0x221608}));
@@ -1124,7 +1189,7 @@ function loadLevel(n,custom){
 }
 
 function resetPlayer(full){
-  P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.safeT=1.5; P.fireHeld=false; P.jetHeld=false; P.slowT=0; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false; P.jetOn=false; P.climbing=false;
+  P.x=startPos.x; P.y=startPos.y; P.vx=P.vy=0; P.safeT=1.5; P.fireHeld=false; P.jetHeld=false; P.slowT=0; P.sinkT=0; P.sandSfxCd=0; P.stepDustCd=0; P.face=1; P.onGround=false; P.coyote=0; P.jbuf=0; P.fireCd=0; P.shootT=0; P.jetting=false; P.jetOn=false; P.climbing=false;
   if(full){ P.fuel=0; P.gun=false; P.ammo=0; P.hadJet=false; hero.jet.visible=false; hero.gun.visible=false; hero.flame.visible=hero.flame2.visible=false; }
   hero.root.visible=true; hero.root.rotation.set(0,Math.PI/2-0.45,0); hero.yaw=Math.PI/2-0.45;
   camSnap=true;
@@ -1242,10 +1307,25 @@ function checkWarps(){
     }
   }
 }
-const RUN=6.6, JUMP=13.8, GRAV=38, FUEL_MAX=7.5, JET_UP=5.4, JET_SIDE=6.2, STEP=1/120;
+const RUN=6.6, JUMP=13.8, GRAV=38, FUEL_MAX=7.5, JET_UP=5.4, JET_SIDE=6.2, STEP=1/120, SINK_TIME=2.5;
 function updatePlayer(dt){
   const dir=(input.right?1:0)-(input.left?1:0);
   const slow=P.slowT>0; P.slowT-=dt; if(slow&&Math.random()<dt*10) spawn(P.x,P.y+0.6+Math.random()*0.8,0xbff0ff,1,1.2);
+  const inSand=P.onGround&&!P.jetOn&&!P.climbing&&onQuicksand();
+  if(inSand){
+    const prevSink=P.sinkT;
+    P.sinkT+=dt;
+    P.sandSfxCd-=dt;
+    if(prevSink<0.1) toast('QUICKSAND! JUMP OUT!',1100);
+    if(P.sandSfxCd<=0){ P.sandSfxCd=0.35; SFX.sand(); spawn(P.x,P.y+0.08,0xe0b254,3,1.8); }
+    if(P.sinkT>=SINK_TIME){ toast('SWALLOWED BY QUICKSAND!',1800); spawn(P.x,P.y+0.4,0xd9a441,22,4.5); die(); return; }
+  } else {
+    P.sinkT=Math.max(0,P.sinkT-dt*2.5);
+  }
+  const sinkFrac=Math.min(1,P.sinkT/SINK_TIME);
+  const sandSpd=inSand?(0.55-0.28*sinkFrac):1;
+  const sandJump=inSand?(0.78-0.22*sinkFrac):1;
+  const wasGround=P.onGround, prevVy=P.vy;
   /* dedicated jetpack toggle (Shift / Q / #bJet) */
   if(input.jet && !P.jetHeld){
     P.jetHeld=true;
@@ -1282,11 +1362,11 @@ function updatePlayer(dt){
     const steps=3, sdt=dt/steps;
     for(let i=0;i<steps;i++){ moveX(P.vx*sdt); moveY(P.vy*sdt); }
   } else {
-    const target=dir*RUN*(slow?0.5:1), acc=P.onGround?70:42;
+    const target=dir*RUN*(slow?0.5:1)*sandSpd, acc=P.onGround?70:42;
     if(P.vx<target) P.vx=Math.min(target,P.vx+acc*dt); else if(P.vx>target) P.vx=Math.max(target,P.vx-acc*dt);
     if(dir) P.face=dir;
     if(P.onGround) P.coyote=0.1;
-    if(P.jbuf>0 && (P.onGround||P.coyote>0)){ P.vy=JUMP*(slow?0.8:1); P.jbuf=0; P.coyote=0; P.onGround=false; SFX.jump(); }
+    if(P.jbuf>0 && (P.onGround||P.coyote>0)){ P.vy=JUMP*(slow?0.8:1)*sandJump; P.jbuf=0; P.coyote=0; P.onGround=false; SFX.jump(); if(inSand) spawn(P.x,P.y+0.05,0xe0b254,7,2.8); }
     P.jbuf-=dt; if(!P.onGround) P.coyote-=dt;
     P.jetting=false;
     P.vy-=GRAV*dt;
@@ -1295,6 +1375,10 @@ function updatePlayer(dt){
     const prevY=P.y;
     const steps=3, sdt=dt/steps;
     for(let i=0;i<steps;i++){ moveX(P.vx*sdt); moveY(P.vy*sdt); }
+    /* landing & running sand/dust puffs */
+    if(!wasGround&&P.onGround&&prevVy<-4.5){ spawn(P.x,P.y+0.06,dustSand||inSand?0xe0b254:0xc8bfa8,5,2.2); }
+    P.stepDustCd-=dt;
+    if(P.onGround&&Math.abs(P.vx)>3.2&&P.stepDustCd<=0){ P.stepDustCd=dustSand?0.11:0.2; spawn(P.x-P.face*0.2,P.y+0.06,dustSand?0xe0b254:0xc8bfa8,1,1.3); }
     /* ride moving platforms */
     for(const pl of platforms){
       const top=pl.y+pl.h/2;
@@ -1524,6 +1608,24 @@ function animateWorld(dt){
     const target=near?0.22:(0.72+0.09*Math.sin(time*2.6+sw.ph));
     sw.m.material.opacity+=(target-sw.m.material.opacity)*Math.min(1,dt*10);
   }
+  /* swirling quicksand surface & drifting sand/dust motes */
+  if(_sandTex){ _sandTex.offset.y=(time*0.09)%1; _sandTex.offset.x=Math.sin(time*0.8)*0.05; }
+  for(const q of quicksands){
+    q.m.userData.surf.position.y=0.95+0.03*Math.sin(time*4+q.ph);
+    q.m.userData.surf.material.opacity=0.55+0.2*Math.sin(time*3+q.ph);
+    if(state==='play'&&Math.random()<dt*1.8) spawn(q.x+(Math.random()-0.5)*0.7,q.y+0.96,0xf0c25d,1,1.1);
+  }
+  if(dustPts&&dustPts.geometry&&dustPts.geometry.attributes.position){
+    const pos=dustPts.geometry.attributes.position;
+    const vx=dustSand?2.4:0.25, vy=dustSand?-0.35:0.15;
+    for(let i=0;i<pos.count;i++){
+      let x=pos.getX(i)+vx*dt, y=pos.getY(i)+(vy+Math.sin(time*1.5+i)*0.12)*dt;
+      if(x>W) x=0; else if(x<0) x=W;
+      if(y<0) y=H; else if(y>H) y=0;
+      pos.setX(i,x); pos.setY(i,y);
+    }
+    pos.needsUpdate=true;
+  }
   for(const e of enemies){
     if(!e.alive) continue;
     e.m.position.set(e.x,e.y,0);
@@ -1557,8 +1659,9 @@ function animateHero(dt){
   }
   hero.flame.visible=hero.flame2.visible=P.jetting&&P.fuel>0;
   if(hero.flame.visible){ const s=0.8+Math.random()*0.7; hero.flame.scale.y=hero.flame2.scale.y=s; hero.flame.position.y=hero.flame2.position.y=-0.3-0.25*s; }
-  const bob=(P.onGround&&moving)?Math.abs(Math.sin(time*15))*0.05:0;
-  hero.root.position.set(P.x,P.y+bob,0);
+  const bob=(P.onGround&&moving&&P.sinkT<=0)?Math.abs(Math.sin(time*15))*0.05:0;
+  const sinkDrop=P.sinkT>0?Math.min(1.18,(P.sinkT/SINK_TIME)*1.18):0;
+  hero.root.position.set(P.x,P.y+bob-sinkDrop,0);
   if(state==='dying'){ hero.root.rotation.z+=dt*9; hero.root.position.y=P.y+0.4; }
   else hero.root.rotation.z=0;
   /* blob shadow */
@@ -1993,8 +2096,8 @@ const ED_THEMES=[
   LEVELS[0].theme, LEVELS[1].theme, LEVELS[2].theme,
   genTheme(4), genTheme(8), genTheme(12), genTheme(16), genTheme(20), genTheme(24), genTheme(28), genTheme(32), genTheme(36)
 ];
-const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['w','Weeds','#2f9a3a'],['L','Ladder','#45a84a'],['H','Secret','#886055'],['V','Warp','#9b5cff'],['M','Move','#7f8ca8'],['C','Crumble','#b89668'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['+','1-UP','#4dff8a'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['B','Bat','#d0405a'],['K','Totem','#c06a30'],['F','Wisp','#bff0ff'],['X','Boss','#9e2a66'],['.','Erase','#333344']];
-const VALID='.#^~wSDTGROJPEUABKFLHVM+CX';
+const TOOLS=[['#','Brick','#a8452a'],['^','Fire','#ff6a1a'],['~','Water','#2a8cff'],['Q','Quicksand','#d9a441'],['w','Weeds','#2f9a3a'],['L','Ladder','#45a84a'],['H','Secret','#886055'],['V','Warp','#9b5cff'],['M','Move','#7f8ca8'],['C','Crumble','#b89668'],['S','Start','#ffffff'],['D','Door','#6dff8a'],['T','Trophy','#ffc928'],['G','Gem','#3fb0ff'],['R','Ruby','#ff2f55'],['O','Ring','#ffd23f'],['+','1-UP','#4dff8a'],['J','Jetpack','#c9c9d4'],['P','Revolver','#8b92a1'],['A','Ammo','#c9a227'],['E','Spider','#8a3fd0'],['U','UFO','#6ef0ff'],['B','Bat','#d0405a'],['K','Totem','#c06a30'],['F','Wisp','#bff0ff'],['X','Boss','#9e2a66'],['.','Erase','#333344']];
+const VALID='.#^~wSDTGROJPEUABKFLHVM+CXQ';
 const ed={rows:[],W:40,tool:'#',theme:0,slot:1,ufoFire:true,speed:1,painting:false,erase:false,pan:false,last:null,undo:[]};
 const TITLE0={title:$('oTitle').innerHTML,sub:$('oSub').innerHTML,body:$('oBody').innerHTML,go:$('oGo').innerHTML};
 const edEl=$('editor'), ec=$('ec'), eMsg=$('eMsg'), eText=$('eText');
@@ -2066,6 +2169,7 @@ function edDraw(){
     else if(ch==='L'){ x.strokeStyle=col; x.lineWidth=3; x.beginPath(); x.moveTo(px+8,py); x.lineTo(px+8,py+CS); x.moveTo(px+CS-8,py); x.lineTo(px+CS-8,py+CS); for(let y=6;y<CS;y+=10){ x.moveTo(px+8,py+y); x.lineTo(px+CS-8,py+y); } x.stroke(); x.lineWidth=1; }
     else if(ch==='^'){ x.fillStyle=col; x.beginPath(); x.moveTo(px+4,py+CS-2); x.lineTo(px+CS/2,py+4); x.lineTo(px+CS-4,py+CS-2); x.fill(); x.fillStyle='#ffd23f'; x.beginPath(); x.moveTo(px+11,py+CS-2); x.lineTo(px+CS/2,py+14); x.lineTo(px+CS-11,py+CS-2); x.fill(); }
     else if(ch==='~'){ x.fillStyle=col; x.globalAlpha=.8; x.fillRect(px+1,py+7,CS-1,CS-7); x.globalAlpha=1; }
+    else if(ch==='Q'){ x.fillStyle=col; x.fillRect(px+1,py+5,CS-1,CS-5); x.strokeStyle='#7a5014'; x.lineWidth=2; for(let y=12;y<CS;y+=8){ x.beginPath(); x.moveTo(px+3,py+y); x.quadraticCurveTo(px+CS/2,py+y-4,px+CS-3,py+y); x.stroke(); } x.lineWidth=1; }
     else if(ch==='w'){ x.strokeStyle=col; x.lineWidth=3; for(let i=0;i<5;i++){ x.beginPath(); x.moveTo(px+5+i*6,py+CS-2); x.lineTo(px+7+i*5,py+8); x.stroke(); } x.lineWidth=1; }
     else { x.fillStyle=col; x.beginPath(); x.arc(px+CS/2,py+CS/2,CS/2-4,0,Math.PI*2); x.fill(); x.fillStyle='#000'; x.fillText(ch,px+CS/2,py+CS/2+1); }
   }

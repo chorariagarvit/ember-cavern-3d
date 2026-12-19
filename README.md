@@ -62,7 +62,7 @@ Monsters:
 | `K` | Kiln Totem | 12 | 500 | Spits fireballs along the floor; takes 2 shots |
 | `X` | Cavern Warden (Boss) | 15 (every 5 levels) | 1500 | Armored guardian that patrols, hops and spits twin fireballs |
 
-Other tiles available in Levels 13–50 and the Level Editor: `L` (climbable ladder/vine), `H` (passable secret wall),
+Other tiles available in Levels 4–50 and the Level Editor: `L` (climbable ladder/vine), `Q` (quicksand — slows you and swallows you after 2.5 s), `H` (passable framed secret wall),
 `V` (secret warp zone), `M` (moving platform), `C` (crumbling platform) and `+` (1-UP extra life; bonus lives are also
 awarded every 20,000 points).
 
@@ -79,7 +79,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v26` → `embercavern-v27`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v27` → `embercavern-v28`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup
