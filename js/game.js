@@ -118,7 +118,9 @@ function levelSolvable(g){
   const reach=(from,jet)=>{ const seen=new Set([id(...from)]), q=[from];
     while(q.length){ const [c,r]=q.shift();
       if(isLad(c,r)){
-        for(const [nc,nr] of [[c,r-1],[c,r+1],[c-1,r],[c+1,r]]){
+        /* climb up/down ladder, step sideways, or climb off top onto upper floor */
+        const steps=[[c,r-1],[c,r+1],[c-1,r],[c+1,r],[c-1,r-1],[c+1,r-1]];
+        for(const [nc,nr] of steps){
           if(nc>=0&&nc<W&&nr>=1&&nr<H-1&&!solid(nc,nr)&&!seen.has(id(nc,nr))&&(isLad(nc,nr)||ok(nc,nr))){
             seen.add(id(nc,nr)); q.push([nc,nr]);
           }
@@ -142,10 +144,155 @@ function levelSolvable(g){
 function monsterBand(n){ const t=3+(n-4)*0.17; return [Math.floor(t-1), Math.ceil(t+3)]; }
 function genLevel(n){            /* n = 4..50 (1-based) */
   const [lo,hi]=monsterBand(n); let fallback=null;
-  for(let k=0;k<200;k++){ const L=buildLevel(n,k); if(!levelSolvable(L.grid)) continue;
+  const multi=(n>=4&&(n%2===0||n%3===0));
+  for(let k=0;k<200;k++){ const L=multi?buildMultiFloorLevel(n,k):buildLevel(n,k); if(!levelSolvable(L.grid)) continue;
     const m=L.grid.join('').replace(/[^EUBKFX]/g,'').length;
     if(m>=lo&&m<=hi) return L; if(!fallback) fallback=L; }
-  return fallback||buildLevel(n,0);
+  return fallback||(multi?buildMultiFloorLevel(n,0):buildLevel(n,0));
+}
+/* Multi-floor Dangerous Dave style cavern: stacked Ground Floor (row 10) + Upper Floor (row 5)
+   connected by climbable ladder/vine shafts (L) through the divider slab (row 6). */
+function buildMultiFloorLevel(n,attempt){
+  const R=mulberry(n*11317+29+attempt*104729), ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+  const H=12, tier=n<=10?1:n<=20?2:n<=35?3:4;
+  const isBoss=(n>=15 && n%5===0);
+  const pit=n%2?'^':'~';
+  const W=Math.min(112, 62 + tier*10 + (isBoss?10:0));
+  const g=[]; for(let r=0;r<H;r++) g.push(Array(W).fill('.'));
+  const set=(r,c,ch)=>{ if(r>=0&&r<H&&c>=0&&c<W) g[r][c]=ch; };
+  /* Solid outer floor (row 11) and 2nd-story divider floor (row 6) */
+  for(let c=0;c<W;c++){ set(11,c,'#'); set(6,c,'#'); }
+  /* Solid side boundaries? (world boundary is already solid) */
+  /* Carve vertical ladder shafts connecting Ground (row 10) <-> Upper (row 5) */
+  const shaftCount=2+(tier>=2?1:0)+(W>=86?1:0);
+  const shafts=[];
+  const seg=Math.floor((W-16)/shaftCount);
+  for(let i=0;i<shaftCount;i++){
+    const sc=10+i*seg+ri(0,Math.max(1,seg-6));
+    shafts.push(sc);
+    /* Open divider slab around ladder shaft (2 tiles wide so climbing & jumping off are roomy) */
+    set(6,sc,'.'); set(6,sc+1,'.');
+    for(let r=6;r<=10;r++) set(r,sc,'L');
+    set(5,sc,'L'); /* slight top rung so stepping onto floor 2 feels effortless */
+  }
+  const nearShaft=c=>shafts.some(sc=>Math.abs(c-sc)<=2);
+  /* Upper floor hazards & platforms (standing row 5, ceiling open rows 0..4 = 5 tiles headroom!) */
+  const upperRooms=Math.max(2,shafts.length);
+  for(let c=4;c<W-6;c++){
+    if(nearShaft(c)) continue;
+    if(c%6===2 && R()<0.45){ set(5,c,'G'); set(4,c,R()<0.35?'R':'G'); }
+  }
+  /* Small upper crumbling bridges or fire/water hazards on row 6 between shafts */
+  for(let i=0;i<W-12;i+=11){
+    const hc=i+7;
+    if(nearShaft(hc)||nearShaft(hc+1)||hc<8||hc>W-12) continue;
+    if(R()<0.55){
+      /* ground floor hazard strip */
+      set(11,hc,pit); if(R()<0.5&&!nearShaft(hc+1)) set(11,hc+1,pit);
+      set(9,hc,'G');
+    } else if(n>=10){
+      /* crumbling floor section on 2nd story */
+      set(6,hc,'C'); if(!nearShaft(hc+1)) set(6,hc+1,'C');
+      set(5,hc,'R');
+    } else {
+      set(10,hc,R()<0.5?'^':'w'); set(8,hc,'G');
+    }
+  }
+  /* Choose multi-floor objective flow (3 distinct classic styles!) */
+  const mode=n%3;
+  const sCol=3, dCol=W-4;
+  if(mode===0){
+    /* Start Ground -> climb to Upper Floor -> grab Trophy -> Upper Exit Door */
+    set(10,sCol,'S'); set(10,sCol+2,'P');
+    const tCol=shafts[shafts.length-1]+3;
+    set(5,Math.min(W-8,Math.max(shafts[0]+3,tCol-6)),'T');
+    set(5,dCol,'D');
+    /* Bonus secret wall room on Ground Floor directly under the divider slab (framed!) */
+    const hc=Math.min(W-8,Math.max(10,shafts[0]+4));
+    if(!nearShaft(hc)&&!nearShaft(hc+1)){
+      set(11,hc,'#'); set(11,hc+1,'#');
+      for(let r=7;r<=10;r++){ if(r>=9) set(r,hc,'H'); else set(r,hc,'#'); }
+      set(10,hc+1,[6,12,21,30,39,45].includes(n)?'V':'O'); set(9,hc+1,'R');
+      set(8,hc+1,'#'); set(7,hc+1,'#');
+    }
+  } else if(mode===1){
+    /* Start Ground -> climb to Upper Floor for Trophy -> descend to Ground Exit Door */
+    set(10,sCol,'S'); set(10,sCol+2,'P');
+    const tCol=Math.floor(W*0.52);
+    set(5,nearShaft(tCol)?tCol+3:tCol,'T');
+    set(10,dCol,'D');
+    if(n>=9 && shafts.length>=2){
+      /* framed secret alcove on Ground Floor with bonus ring/ruby */
+      const hc=Math.max(12,shafts[0]+4);
+      if(!nearShaft(hc)&&!nearShaft(hc+1)&&hc<dCol-6){
+        set(11,hc,'#'); set(11,hc+1,'#');
+        set(10,hc,'H'); set(9,hc,'H'); set(8,hc,'#'); set(7,hc,'#');
+        set(10,hc+1,[6,12,21,30,39,45].includes(n)?'V':'O'); set(9,hc+1,'R');
+        set(8,hc+1,'#'); set(7,hc+1,'#');
+      }
+    }
+  } else {
+    /* Start Upper Floor -> descend to Ground Floor for Trophy -> Upper or Ground Exit Door */
+    set(5,sCol,'S'); set(5,sCol+2,'P');
+    const tCol=Math.floor(W*0.56);
+    set(10,nearShaft(tCol)?tCol+3:tCol,'T');
+    set(5,dCol,'D');
+  }
+  /* Optional Ground-floor step-up ledges & gems */
+  for(let c=6;c<W-8;c+=9){
+    if(nearShaft(c)) continue;
+    if(g[10][c]==='.'&&g[11][c]==='#'){ set(10,c,'G'); if(g[10][c+1]==='.'&&g[11][c+1]==='#') set(10,c+1,'G'); }
+  }
+  /* Monsters distributed across BOTH floors! */
+  const [lo,hi]=monsterBand(n);
+  const targetM=Math.min(hi,Math.max(lo,3+tier+ri(0,1)));
+  let placed=0, tries=0;
+  while(placed<targetM && tries<80){
+    tries++;
+    const upper=R()<0.5;
+    const r=upper?5:10;
+    const c=ri(9,W-10);
+    if(nearShaft(c)||g[r][c]!=='.'||g[r+1][c]!=='#'||g[r-1][c]==='#') continue;
+    if(upper && n>=8 && R()<0.35 && g[2][c]==='.' && g[3][c]==='.'){ set(2,c,'B'); placed++; }
+    else if(upper && R()<0.45 && g[1][c]==='.' && g[2][c]==='.'){ set(1,c,'U'); placed++; }
+    else if(upper && n>=10 && R()<0.3 && g[2][c]==='.'){ set(2,c,'F'); placed++; }
+    else if(!upper && n>=12 && R()<0.35){ set(10,c,'K'); placed++; }
+    else { set(r,c,'E'); placed++; }
+  }
+  /* Ammo boxes on both floors so player never runs dry */
+  let a1=false, a2=false;
+  for(let c=8;c<W-10&&!a1;c++) if(!nearShaft(c)&&g[10][c]==='.'&&g[11][c]==='#'){ set(10,c,'A'); a1=true; }
+  for(let c=Math.floor(W*0.4);c<W-10&&!a2;c++) if(!nearShaft(c)&&g[5][c]==='.'&&g[6][c]==='#'){ set(5,c,'A'); a2=true; }
+  /* Occasional 1-UP pickup on the upper floor */
+  if(n>=5 && n%4===0){
+    for(let c=W-9;c>10;c--) if(!nearShaft(c)&&g[5][c]==='.'&&g[6][c]==='#'){ set(5,c,'+'); break; }
+  }
+  /* Optional jetpack in tougher multi-floor levels */
+  if(n%6===0){
+    for(let c=10;c<W-14;c++) if(!nearShaft(c)&&g[10][c]==='.'&&g[11][c]==='#'){ set(10,c,'J'); break; }
+  }
+  /* Optional high moving platform on the upper deck for bonus gems */
+  if(n>=12){
+    const mc=Math.floor(W*0.36);
+    if(!nearShaft(mc)&&g[3][mc]==='.'&&g[3][mc-1]==='.'&&g[3][mc+1]==='.'&&g[2][mc]==='.'){
+      set(3,mc,'M'); set(2,mc,'O');
+    }
+  }
+  /* Cavern Warden Boss on milestone levels */
+  if(isBoss){
+    const br=mode===1?10:5, bc=W-9;
+    set(br+1,bc,'#'); set(br+1,bc-1,'#'); set(br+1,bc+1,'#');
+    set(br,bc,'X');
+  }
+  /* Keep Start, Trophy, Door completely clear above & underneath */
+  for(let r=0;r<H;r++) for(let c=0;c<W;c++){
+    const ch=g[r][c];
+    if(ch==='S'||ch==='T'||ch==='D'){
+      if(r+1<H&&g[r+1][c]!=='#') set(r+1,c,'#');
+      if(r>0&&'^~wEUBKFXH'.includes(g[r-1][c])) set(r-1,c,'.');
+    }
+  }
+  return { name:(isBoss?'[BOSS] ':'')+ADJ[n%12]+' '+NOUN[(n*3)%10]+' (2F)', theme:genTheme(n), speed:1+(n-4)*0.012, ufoFire:n>=6, isBoss, multi:true, grid:g.map(r=>r.join('')) };
 }
 /* Biomes: each level mixes its own set of sections, so levels play differently and not only look different. */
 const BIOMES=[
@@ -280,15 +427,18 @@ function buildLevel(n,attempt){
     for(const j of picks){ const [mx,mf]=monSegs[j]; if(g[mf][mx+1]==='.') set(mf,mx+1,'A'); else if(g[mf][mx]==='.') set(mf,mx,'A'); }
   }
   /* Late-game & classic variety: ladders, crumbling/moving bonus ledges, secret alcoves, warp portals, 1-UPs, bosses */
-  if(n>=6 && n%3===0){
-    /* secret alcove behind a passable secret brick (H) with bonus gems or hidden warp zone */
-    const wantWarp=[6,12,21,30,39,45].includes(n);
-    for(let off=0;off<16;off++){
-      const sc=Math.min(x-6,Math.max(12,Math.floor(x*0.35)+off));
-      if(g[10][sc]==='.'&&g[9][sc]==='.'&&g[11][sc]==='#'&&g[10][sc+1]==='.'&&g[11][sc+1]==='#'){
+  /* Secret walls in open-ground levels only when cleanly framed by a solid roof cap (#) and flat ground */
+  if(n>=7 && n%4===3){
+    const wantWarp=[7,11,19,23,31,35,43,47].includes(n);
+    for(let off=0;off<18;off++){
+      const sc=Math.min(x-8,Math.max(14,Math.floor(x*0.36)+off));
+      const flat=g[11][sc-1]==='#'&&g[11][sc]==='#'&&g[11][sc+1]==='#'&&g[11][sc+2]==='#';
+      const open=g[10][sc]==='.'&&g[9][sc]==='.'&&g[8][sc]==='.'&&g[10][sc+1]==='.'&&g[9][sc+1]==='.'&&g[8][sc+1]==='.'&&g[10][sc+2]==='.'&&g[9][sc+2]==='.';
+      if(flat&&open){
+        set(8,sc,'#'); set(8,sc+1,'#'); set(8,sc+2,'#');   /* solid roof cap frames the alcove */
         set(10,sc,'H'); set(9,sc,'H');
-        set(10,sc+1,wantWarp?'V':'O');
-        if(g[9][sc+1]==='.') set(9,sc+1,'R');
+        set(10,sc+1,wantWarp?'V':'O'); set(9,sc+1,'R');
+        set(10,sc+2,'H'); set(9,sc+2,'H');
         break;
       }
     }
@@ -303,7 +453,7 @@ function buildLevel(n,attempt){
       if(lc-1>8&&g[7][lc-1]==='.'){ set(7,lc-1,'C'); if(g[6][lc-1]==='.') set(6,lc-1,'G'); }
     }
   }
-  if(n>=14 && n%2===0){
+  if(n>=13 && n%2===1){
     /* optional floating moving platform high above the path for extra score */
     const mc=Math.min(x-8,Math.max(16,Math.floor(x*0.44)));
     if(g[6][mc]==='.'&&g[6][mc-1]==='.'&&g[6][mc+1]==='.'&&g[5][mc]==='.'){
@@ -564,7 +714,7 @@ const LIFE_STEP=20000;
 const P={x:0,y:0,vx:0,vy:0,face:1,onGround:false,coyote:0,jbuf:0,fuel:0,gun:false,fireCd:0,hw:0.28,h:1.5,jetting:false,jetOn:false,climbing:false,shootT:0,ammo:0,emptyCd:0,hadJet:false,safeT:0,fireHeld:false,jetHeld:false,slowT:0};
 let state='title', lvlIdx=0, score=0, lives=3, nextLifeScore=LIFE_STEP, levelStartScore=0, hasTrophy=false;
 let W=0,H=0, solidGrid=[], ladderGrid=[], items=[], hazards=[], enemies=[], bullets=[], door=null, startPos={x:2,y:1};
-let warps=[], platforms=[], crumbles=[], activeBoss=null;
+let warps=[], platforms=[], crumbles=[], secretWalls=[], activeBoss=null;
 let levelGroup=null, dieT=0, clearT=0, time=0, doorMsgCd=0, pauseRequested=false;
 const input={left:false,right:false,down:false,jump:false,fire:false,jet:false};
 function addScore(pts){
@@ -714,8 +864,8 @@ const ITEMDEF={G:{pts:100,r:0.4},R:{pts:200,r:0.42},O:{pts:300,r:0.42},T:{pts:10
 function makeLadder(){
   const g=new THREE.Group();
   const lm=mat('MeshLambertMaterial',{color:0x45a84a,emissive:0x103814});
-  [-0.32,0.32].forEach(x=>{ const p=new THREE.Mesh(geo('BoxGeometry',0.09,1.0,0.09),lm); p.position.set(x,0.5,-0.25); g.add(p); });
-  [0.2,0.55,0.88].forEach(y=>{ const r=new THREE.Mesh(geo('BoxGeometry',0.72,0.08,0.08),lm); r.position.set(0,y,-0.25); g.add(r); });
+  [-0.32,0.32].forEach(x=>{ const p=new THREE.Mesh(geo('BoxGeometry',0.09,1.0,0.09),lm); p.position.set(x,0.5,0.06); g.add(p); });
+  [0.2,0.55,0.88].forEach(y=>{ const r=new THREE.Mesh(geo('BoxGeometry',0.72,0.08,0.08),lm); r.position.set(0,y,0.06); g.add(r); });
   return g;
 }
 function makeWarp(){
@@ -880,7 +1030,7 @@ function loadLevel(n,custom){
   const th=L.theme;
   scene.background=new THREE.Color(th.bg); scene.fog=new THREE.Fog(th.bg,22,60);
   ambient.color.setHex(th.amb); keyLight.color.setHex(th.key);
-  doorLight.intensity=0; solidGrid=[]; ladderGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; warps=[]; platforms=[]; crumbles=[]; activeBoss=null; door=null; hasTrophy=false; doorMsgCd=0;
+  doorLight.intensity=0; solidGrid=[]; ladderGrid=[]; items=[]; hazards=[]; enemies=[]; bullets=[]; warps=[]; platforms=[]; crumbles=[]; secretWalls=[]; activeBoss=null; door=null; hasTrophy=false; doorMsgCd=0;
   /* tiles */
   const tiles=[];
   for(let r=0;r<H;r++){ solidGrid.push([]); ladderGrid.push([]); for(let c=0;c<W;c++){ const ch=rows[r][c]; const s=ch==='#'; solidGrid[r].push(s); ladderGrid[r].push(ch==='L'); if(s) tiles.push([c,H-1-r]); } }
@@ -907,9 +1057,10 @@ function loadLevel(n,custom){
     if(ch==='S'){ startPos={x:cx,y:y0}; }
     else if(ch==='L'){ const m=makeLadder(); m.position.set(cx,y0,0); levelGroup.add(m); }
     else if(ch==='H'){
-      /* secret wall: looks nearly identical to brick with faint shimmer, but hero walks straight through */
-      const hm=new THREE.Mesh(geo('BoxGeometry',1,1,1.9),new THREE.MeshLambertMaterial({color:0xffffff,map:TILE_MAT.map,transparent:true,opacity:0.9,emissive:0x1a1430}));
+      /* secret wall: shimmer subtly, and fade open to 22% opacity as the hero steps close / walks through */
+      const hm=new THREE.Mesh(geo('BoxGeometry',1,1,1.88),new THREE.MeshLambertMaterial({color:0xffe8c8,map:TILE_MAT.map,transparent:true,opacity:0.74,emissive:0x2a183f}));
       hm.position.set(cx,y0+0.5,0); levelGroup.add(hm);
+      secretWalls.push({m:hm,cx,cy:y0+0.5,ph:c*0.7+r*1.1});
     }
     else if(ch==='V'){ const m=makeWarp(); m.position.set(cx,y0,0); levelGroup.add(m); warps.push({x:cx,y:y0,m,used:false}); }
     else if(ch==='M'){
@@ -1111,11 +1262,13 @@ function updatePlayer(dt){
   if(P.climbing){
     P.vx=dir*RUN*0.58*(slow?0.5:1);
     const vdir=(input.jump?1:0)-(input.down?1:0);
-    P.vy=vdir*4.4*(slow?0.7:1);
+    P.vy=vdir*4.8*(slow?0.7:1);
     if(dir) P.face=dir;
     P.onGround=false; P.jetting=false;
     const steps=2, sdt=dt/steps;
     for(let i=0;i<steps;i++){ moveX(P.vx*sdt); moveY(P.vy*sdt); }
+    /* gentle hop when climbing past the top rung so stepping onto an upper floor feels effortless */
+    if(vdir>0 && !ladderAt(Math.floor(P.x),Math.floor(P.y+0.85))){ P.climbing=false; P.vy=4.8; }
   } else if(P.jetOn && P.fuel>0){
     const tx=dir*JET_SIDE*(slow?0.5:1);
     const acc=36;
@@ -1366,6 +1519,11 @@ function animateWorld(dt){
     else if(h.kind==='weed'){ h.m.rotation.z=Math.sin(time*3+h.ph)*0.06; }
   }
   for(const w of warps){ w.m.userData.outer.rotation.z+=dt*2.4; w.m.userData.inner.material.opacity=0.55+0.25*Math.sin(time*5); }
+  for(const sw of secretWalls){
+    const near=Math.hypot(P.x-sw.cx,(P.y+0.7)-sw.cy)<1.45;
+    const target=near?0.22:(0.72+0.09*Math.sin(time*2.6+sw.ph));
+    sw.m.material.opacity+=(target-sw.m.material.opacity)*Math.min(1,dt*10);
+  }
   for(const e of enemies){
     if(!e.alive) continue;
     e.m.position.set(e.x,e.y,0);
