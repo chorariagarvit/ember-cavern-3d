@@ -21,7 +21,7 @@
      GitHub: public username (no extra permissions; no email)
    The email is used for game updates only when the player ticks the (unticked by default) updates box. */
 
-const SESSION_DAYS = 90, MAX_BODY = 4096, LEVELS = 50, WRITE_GAP = 2;   /* seconds between saves per player */
+const SESSION_DAYS = 90, MAX_BODY = 4096, LEVELS = 999, MAX_STARS = 200, WRITE_GAP = 2;   /* seconds between saves per player */
 const enc = new TextEncoder();
 
 const PROVIDERS = {
@@ -58,7 +58,7 @@ function clean(d) {
   return {
     best: Number.isFinite(b) && b > 0 ? Math.min(b, 1e9) : 0,
     unlocked: Number.isFinite(u) ? Math.max(1, Math.min(LEVELS, u)) : 1,
-    stars: Array.isArray(d.stars) ? d.stars.slice(0, LEVELS).map(v => (Number.isFinite(+v) ? (+v | 0) & 7 : 0)) : []
+    stars: Array.isArray(d.stars) ? d.stars.slice(0, MAX_STARS).map(v => (Number.isFinite(+v) ? (+v | 0) & 7 : 0)) : []
   };
 }
 function merge(a, b) {   /* never lose anything: best score, most levels, every star */

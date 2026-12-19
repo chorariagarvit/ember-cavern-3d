@@ -49,7 +49,7 @@ no server needed.
 "RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score, unlocked levels and stars (on the server too when signed in; labelled `(LOCAL)` when signed out). Sound, effects, key bindings and your custom levels are kept. Use the editor's EXPORT / IMPORT to move custom levels between browsers.
 
 ## Levels
-Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`), so each level is identical every time, and mix open cavern runs with **31 stacked multi-floor caves** (classic *Dangerous Dave* style: Ground + Upper floor connected by climbable ladder/vine shafts, with varied start/trophy/door floor layouts). Each level has at most one jetpack. Clearing a level unlocks the next one, and a short bonus tunnel walk plays between levels.
+Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`) rotating across **5 distinct gameplay archetypes**—Classic Cavern Runs, Stacked 2-Floor Caves (`2F`), 3-Tier Catacombs (`3F`), Quicksand Canyon Gauntlets, and Sky Bridges—plus Boss Arenas every 5th level from 15 onward. The title screen shows **10 levels at a time** (unlocking the next 10 batch automatically after clearing Level 10, 20, etc.). After Level 50, **Endless Mode (`51 ∞`, `52 ∞`, ...)** automatically generates fresh random solvable levels with escalating challenge. Each level has at most one jetpack. Clearing a level unlocks the next one, and a short bonus tunnel walk plays between levels.
 
 Monsters:
 
@@ -79,7 +79,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v27` → `embercavern-v28`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v28` → `embercavern-v29`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup

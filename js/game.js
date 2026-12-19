@@ -154,14 +154,155 @@ function levelSolvable(g){
 }
 /* Each level must be beatable and its monster count must sit in a band that rises smoothly with the level number,
    so neighbouring levels never swing from crowded to empty. */
-function monsterBand(n){ const t=3+(n-4)*0.17; return [Math.floor(t-1), Math.ceil(t+3)]; }
-function genLevel(n){            /* n = 4..50 (1-based) */
+const CAMPAIGN_LEN=50, BATCH_SIZE=10, ENDLESS_SEED=Math.floor(Math.random()*1e9);
+function monsterBand(n){ const t=3+(Math.min(n,80)-4)*0.17; return [Math.floor(t-1), Math.ceil(t+3)]; }
+function pickArchetype(n,seed){
+  if(n>=15&&n%5===0) return 'multi';         /* milestone boss citadel */
+  const order=['classic','multi','catacomb','quicksand','skyvault'];
+  if(seed) return order[Math.abs(Math.floor(seed))%order.length];
+  return order[(n-4)%order.length];
+}
+function genLevel(n,seedOverride){            /* n = 4..∞ (1-based) */
   const [lo,hi]=monsterBand(n); let fallback=null;
-  const multi=(n>=4&&(n%2===0||n%3===0));
-  for(let k=0;k<200;k++){ const L=multi?buildMultiFloorLevel(n,k):buildLevel(n,k); if(!levelSolvable(L.grid)) continue;
+  const kind=pickArchetype(n,seedOverride?seedOverride:0);
+  const run=(k)=>{
+    const s=seedOverride?(seedOverride+k*104729):(k);
+    if(kind==='multi') return buildMultiFloorLevel(n,s);
+    if(kind==='catacomb') return buildCatacombLevel(n,s);
+    if(kind==='quicksand') return buildQuicksandGauntlet(n,s);
+    if(kind==='skyvault') return buildSkyVault(n,s);
+    return buildLevel(n,s);
+  };
+  for(let k=0;k<200;k++){
+    const L=run(k); if(!levelSolvable(L.grid)) continue;
     const m=L.grid.join('').replace(/[^EUBKFX]/g,'').length;
-    if(m>=lo&&m<=hi) return L; if(!fallback) fallback=L; }
-  return fallback||(multi?buildMultiFloorLevel(n,0):buildLevel(n,0));
+    if(m>=lo&&m<=hi) return L; if(!fallback) fallback=L;
+  }
+  return fallback||run(0);
+}
+function ensureLevel(idx){
+  if(idx<0) idx=0;
+  if(!LEVELS[idx]){
+    const n=idx+1;
+    LEVELS[idx]=genLevel(n, ENDLESS_SEED+n*7919);
+    LEVELS[idx].endless=true;
+    LEVELS[idx].name=(LEVELS[idx].isBoss?'[BOSS] ':'')+'\u221e '+ADJ[(n+Math.floor(ENDLESS_SEED/7))%ADJ.length]+' '+NOUN[(n*3+Math.floor(ENDLESS_SEED/13))%NOUN.length];
+  }
+  return LEVELS[idx];
+}
+/* Archetype 3: 3-Tier Catacomb / Tower (Ground row 10, Mid row 6, Upper row 2 -> 3 distinct stories!) */
+function buildCatacombLevel(n,attempt){
+  const R=mulberry(n*17389+41+attempt*104729), ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+  const H=12, tier=n<=15?1:n<=30?2:3, W=Math.min(104,54+tier*12);
+  const g=[]; for(let r=0;r<H;r++) g.push(Array(W).fill('.'));
+  const set=(r,c,ch)=>{ if(r>=0&&r<H&&c>=0&&c<W) g[r][c]=ch; };
+  for(let c=0;c<W;c++){ set(11,c,'#'); if(c>2&&c<W-3){ set(7,c,'#'); set(3,c,'#'); } }
+  /* Alternating vertical ladder shafts: left-side & right-side climb between 1F <-> 2F <-> 3F */
+  const s1=8+ri(0,5), s2=Math.floor(W*0.48)+ri(-2,2), s3=W-10-ri(0,4);
+  for(const sc of [s1,s3]){ set(7,sc,'.'); set(7,sc+1,'.'); for(let r=6;r<=10;r++) set(r,sc,'L'); }
+  for(const sc of [s2,Math.max(12,s3-12)]){ set(3,sc,'.'); set(3,sc+1,'.'); for(let r=2;r<=6;r++) set(r,sc,'L'); }
+  const near=c=>[s1,s2,s3,Math.max(12,s3-12)].some(sc=>Math.abs(c-sc)<=2);
+  /* Hazards on each tier */
+  for(let c=12;c<W-12;c+=9){
+    if(near(c)) continue;
+    if(R()<0.5){ set(11,c,R()<0.5?'Q':'^'); if(!near(c+1)) set(11,c+1,g[11][c]); }
+    else { set(7,c,'C'); if(!near(c+1)) set(7,c+1,'C'); }
+  }
+  /* Gems on all 3 tiers */
+  for(let c=6;c<W-6;c+=6){ if(near(c)) continue; const r=[10,6,2][ri(0,2)]; if(g[r][c]==='.'&&g[r+1][c]==='#') set(r,c,R()<0.35?'R':'G'); }
+  /* Framed secret alcove on Ground Floor */
+  const hc=Math.min(W-10,Math.max(14,Math.floor(W*0.32)));
+  if(!near(hc)&&!near(hc+1)){
+    set(11,hc,'#'); set(11,hc+1,'#'); set(10,hc,'H'); set(9,hc,'H'); set(8,hc,'#');
+    set(10,hc+1,n%9===0?'V':'O'); set(9,hc+1,'R'); set(8,hc+1,'#');
+  }
+  set(10,3,'S'); set(10,5,'P');
+  set(2,Math.floor(W*0.5)+5,'T');
+  set(6,W-5,'D');
+  /* Monsters on all 3 floors */
+  const [lo,hi]=monsterBand(n); const want=Math.min(hi,Math.max(lo,3+tier)); let p=0, tr=0;
+  while(p<want&&tr<60){ tr++; const r=[10,6,2][ri(0,2)], c=ri(10,W-9);
+    if(near(c)||g[r][c]!=='.'||g[r+1][c]!=='#') continue;
+    set(r,c,(r===2&&n>=8)?'B':(r===6&&n>=12?'K':'E')); p++; }
+  set(10,s1-2,'A'); set(6,s2+2,'A');
+  if(n>=6&&n%4===0) set(2,W-12,'+');
+  for(let r=0;r<H;r++) for(let c=0;c<W;c++) if('STD'.includes(g[r][c])){ set(r+1,c,'#'); if(r>0&&'^~wEUBKFXH'.includes(g[r-1][c])) set(r-1,c,'.'); }
+  return { name:'THE '+ADJ[n%12]+' CATACOMB (3F)', theme:genTheme(n+2), speed:1+Math.min(n,80)*0.012, ufoFire:n>=6, multi:true, grid:g.map(r=>r.join('')) };
+}
+/* Archetype 4: Quicksand Canyon Gauntlet (desert theme, wide dunes, quicksand pits, oasis ledges, moving platforms) */
+function buildQuicksandGauntlet(n,attempt){
+  const R=mulberry(n*19423+53+attempt*104729), ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+  const H=12, tier=n<=15?1:n<=30?2:3, W=Math.min(110,64+tier*10);
+  const g=[]; for(let r=0;r<H;r++) g.push(Array(W).fill('.'));
+  const set=(r,c,ch)=>{ if(r>=0&&r<H&&c>=0&&c<W) g[r][c]=ch; };
+  for(let c=0;c<W;c++) set(11,c,'#');
+  set(10,2,'S'); set(10,4,'P');
+  let x=7;
+  while(x<W-12){
+    const len=ri(2,3);
+    for(let i=0;i<len;i++){ set(11,x+i,'Q'); set(10,x+i,'G'); } /* quicksand pit! */
+    x+=len;
+    const plat=ri(3,5);
+    const raise=R()<0.55?ri(1,2):0;
+    for(let i=0;i<plat;i++){
+      for(let r=10-raise+1;r<H;r++) set(r,x+i,'#');
+      if(i===1) set(10-raise,x+i,R()<0.4?'R':'G');
+      if(raise>=1&&i===plat-1&&n>=10) set(5,x+i,'M');
+    }
+    if(R()<0.55){ set(10-raise,x+Math.floor(plat/2),'E'); }
+    if(n>=8&&R()<0.35){ set(3,x+1,'B'); }
+    if(R()<0.3){ set(10-raise-3,x+1,'O'); set(7-raise,x+1,'#'); set(7-raise,x+2,'#'); }
+    x+=plat;
+  }
+  const tCol=Math.floor(W*0.62);
+  set(7,tCol,'#'); set(7,tCol+1,'#'); set(7,tCol+2,'#'); set(6,tCol+1,'T');
+  set(8,tCol-1,'#'); set(9,tCol-2,'#');
+  set(10,W-4,'D');
+  /* Oasis ladder bonus cache */
+  const lc=Math.floor(W*0.3);
+  if(g[10][lc]==='.'&&g[11][lc]==='#'){ for(let r=6;r<=10;r++) set(r,lc,'L'); set(5,lc,'O'); }
+  set(10,Math.floor(W*0.35),'A');
+  if(n>=12) set(10,Math.floor(W*0.75),'A');
+  if(n%3===0) set(10,12,'J');
+  for(let r=0;r<H;r++) for(let c=0;c<W;c++) if('STD'.includes(g[r][c])){ set(r+1,c,'#'); if(r>0&&'^~wEUBKFXH'.includes(g[r-1][c])) set(r-1,c,'.'); }
+  const sandThemes=[0,1,3,8,10];
+  const theme=RICH_THEMES[sandThemes[n%sandThemes.length]];
+  return { name:ADJ[n%12]+' QUICKSAND CANYON', theme, speed:1+Math.min(n,80)*0.012, ufoFire:n>=6, grid:g.map(r=>r.join('')) };
+}
+/* Archetype 5: Sky Bridges & Crumbling Vault (elevated C bridges & M platforms over lava/water!) */
+function buildSkyVault(n,attempt){
+  const R=mulberry(n*22783+71+attempt*104729), ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+  const H=12, tier=n<=15?1:n<=30?2:3, W=Math.min(108,60+tier*10);
+  const pit=n%2?'^':'~';
+  const g=[]; for(let r=0;r<H;r++) g.push(Array(W).fill('.'));
+  const set=(r,c,ch)=>{ if(r>=0&&r<H&&c>=0&&c<W) g[r][c]=ch; };
+  for(let c=0;c<W;c++) set(11,c,c<7||c>W-8?'#':pit);
+  set(10,2,'S'); set(10,4,'P');
+  /* Entry ladder up to sky bridges */
+  for(let r=6;r<=10;r++) set(r,6,'L');
+  let x=8, row=7;
+  while(x<W-12){
+    const w=ri(3,5);
+    const useC=R()<0.65;
+    for(let i=0;i<w;i++){ set(row,x+i,useC?'C':'#'); if(i%2===1) set(row-1,x+i,R()<0.4?'R':'G'); }
+    if(R()<0.35 && n>=10) set(Math.max(1,row-4),x+1,'F');
+    else if(R()<0.35) set(Math.max(1,row-4),x+1,'U');
+    if(R()<0.35 && x>14) set(row+2,x+1,'M');
+    const gap=ri(1,2);
+    x+=w+gap;
+    row=Math.max(4,Math.min(8,row+ri(-1,1)));
+  }
+  const tCol=Math.floor(W*0.58);
+  set(4,tCol,'#'); set(4,tCol+1,'#'); set(4,tCol+2,'#'); set(3,tCol+1,'T');
+  for(let r=4;r<=8;r++) set(r,tCol-1,'L');
+  /* Safe exit bridge */
+  for(let c=W-10;c<W;c++) set(11,c,'#');
+  for(let r=7;r<=10;r++) set(r,W-9,'L');
+  set(10,W-4,'D');
+  set(10,5,'A'); set(10,W-7,'A');
+  if(n>=8&&n%2===0) set(10,3,'J');
+  for(let r=0;r<H;r++) for(let c=0;c<W;c++) if('STD'.includes(g[r][c])){ set(r+1,c,'#'); if(r>0&&'^~wEUBKFXH'.includes(g[r-1][c])) set(r-1,c,'.'); }
+  return { name:ADJ[n%12]+' SKY BRIDGES', theme:genTheme(n+5), speed:1+Math.min(n,80)*0.012, ufoFire:n>=6, grid:g.map(r=>r.join('')) };
 }
 /* Multi-floor Dangerous Dave style cavern: stacked Ground Floor (row 10) + Upper Floor (row 5)
    connected by climbable ladder/vine shafts (L) through the divider slab (row 6). */
@@ -500,8 +641,8 @@ function buildLevel(n,attempt){
   for(let c=0;c<W;c++) if(g[11][c]==='.') g[11][c]='#';
   return { name:(isBoss?'[BOSS] ':'')+'THE '+ADJ[n%12]+' '+NOUN[(n*3)%10], theme:genTheme(n), speed:1+(n-4)*0.012, ufoFire:n>=6, isBoss, grid:g.map(r=>r.slice(0,W).join('')) };
 }
-for(let n=4;n<=50;n++) LEVELS.push(genLevel(n));
-Store.data.unlocked=Math.min(Store.data.unlocked,LEVELS.length);
+for(let n=4;n<=CAMPAIGN_LEN;n++) LEVELS.push(genLevel(n));
+Store.data.unlocked=Math.max(1,Math.min(999,Store.data.unlocked));
 
 /* ============================== AUDIO ============================== */
 let ac=null, masterGain=null, jetNode=null, jetGain=null, ambOsc=null, ambGain=null, dripT=4;
@@ -762,7 +903,7 @@ function updateTouchCtx(){
 }
 function updateHud(){
   hud.score.textContent=String(score).padStart(6,'0');
-  hud.level.textContent=customMode?'CUSTOM':state==='interlude'?'\u2192 '+(interNext+1)+' / '+LEVELS.length:(lvlIdx+1)+' / '+LEVELS.length;
+  hud.level.textContent=customMode?'CUSTOM':state==='interlude'?('\u2192 '+(interNext+1)+(interNext>=CAMPAIGN_LEN?' \u221e':' / '+CAMPAIGN_LEN)):((lvlIdx+1)+(lvlIdx>=CAMPAIGN_LEN?' \u221e':' / '+CAMPAIGN_LEN));
   hud.lives.textContent=lives;
   hud.trophy.innerHTML=state==='interlude'?'<b class="ok">BONUS TUNNEL</b>':hasTrophy?'TROPHY: <b class="ok">GOT IT - GO TO THE DOOR!</b>':'TROPHY: <b>NOT YET</b>';
   hud.gun.style.display=P.gun?'block':'none';
@@ -1078,7 +1219,7 @@ function patrolRange(rows,r,c,kind){
   return [a,b,amp];
 }
 function loadLevel(n,custom){
-  lvlIdx=n; const L=custom||LEVELS[n], rows=L.grid; H=rows.length; W=rows[0].length;
+  lvlIdx=n; const L=custom||ensureLevel(n), rows=L.grid; H=rows.length; W=rows[0].length;
   clearEnemyShots();                                  /* free shots/beams first, so disposeGroup never frees them twice */
   if(levelGroup){ scene.remove(levelGroup); disposeGroup(levelGroup); }
   levelGroup=new THREE.Group(); scene.add(levelGroup);
@@ -1216,10 +1357,12 @@ const combo={n:0,t:0};
 function comboPoints(base){ if(combo.t>0) combo.n=Math.min(3,combo.n+1); else combo.n=0; combo.t=2; return base*(1+combo.n); }
 let deathsThisLevel=0, gemsInLevel=0;
 function startInterlude(next){
+  const nextL=ensureLevel(next);
   interNext=next; interT=0; interJumped=false;
-  loadLevel(lvlIdx,{name:'',theme:LEVELS[next].theme,grid:INTER_GRID});
+  loadLevel(lvlIdx,{name:'',theme:nextL.theme,grid:INTER_GRID});
   state='interlude'; updateHud();
-  toast('LEVEL '+(next)+' CLEAR!<br>NEXT: LEVEL '+(next+1)+' - '+LEVELS[next].name,3000);
+  const bonus=next===CAMPAIGN_LEN?'<br><span style="color:#6ef0ff">50 CAVES CLEARED! ENTERING ENDLESS MODE!</span>':'';
+  toast('LEVEL '+(next)+' CLEAR!'+bonus+'<br>NEXT: LEVEL '+(next+1)+' - '+nextL.name,3200);
 }
 function updateInterlude(dt){
   interT+=dt;
@@ -1230,14 +1373,15 @@ function updateInterlude(dt){
 }
 function endInterlude(){
   Object.keys(input).forEach(k=>input[k]=false); const next=interNext; interNext=-1;
-  loadLevel(next); enterPlay(); padSync();             /* fingers still on the pad keep working */ toast('LEVEL '+(next+1)+'<br>'+LEVELS[next].name,2200);
+  const nextL=ensureLevel(next);
+  loadLevel(next); enterPlay(); padSync();             /* fingers still on the pad keep working */ toast('LEVEL '+(next+1)+'<br>'+nextL.name,2200);
 }
 /* back to play after an animation; a pause asked for during the animation happens now */
 function enterPlay(){ state='play'; if(pauseRequested){ pauseRequested=false; pauseGame(); } }
 function requestPause(){ if(state==='play'||state==='interlude') pauseGame(); else if(state==='dying'||state==='clear'){ pauseRequested=true; toast('PAUSING...',900); } }
 
 function startGame(n){
-  n=n||0; if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); initAudio(); customMode=false; pauseRequested=false; score=0; lives=3; nextLifeScore=LIFE_STEP; loadLevel(n); state='play'; hideOverlay(); toast('LEVEL '+(n+1)+'<br>'+LEVELS[n].name,2200);
+  n=n||0; const L=ensureLevel(n); if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); initAudio(); customMode=false; pauseRequested=false; score=0; lives=3; nextLifeScore=LIFE_STEP; loadLevel(n); state='play'; hideOverlay(); toast('LEVEL '+(n+1)+'<br>'+L.name,2200);
 }
 
 /* ============================== GAMEPLAY ============================== */
@@ -1295,11 +1439,12 @@ function checkWarps(){
         if(door){ P.x=door.x; P.y=door.y+0.1; P.vx=P.vy=0; camSnap=true; toast('WARP ZONE! +500',1800); }
         return;
       }
-      const jumpTo=Math.min(LEVELS.length-1,lvlIdx+2);
+      const jumpTo=Math.min(998,lvlIdx+2);
       if(jumpTo>lvlIdx){
         const D=Store.data; D.unlocked=Math.max(D.unlocked,jumpTo+1); recordProgress(false);
+        const jl=ensureLevel(jumpTo);
         state='interlude'; interNext=jumpTo; interT=0; interJumped=false;
-        loadLevel(lvlIdx,{name:'',theme:LEVELS[jumpTo].theme,grid:INTER_GRID});
+        loadLevel(lvlIdx,{name:'',theme:jl.theme,grid:INTER_GRID});
         state='interlude'; updateHud();
         toast('SECRET WARP ZONE! +500<br>SKIPPING TO LEVEL '+(jumpTo+1),2800);
       } else toast('WARP BONUS! +500',1600);
@@ -1578,7 +1723,7 @@ function checkDoor(dt){
     if(hasTrophy){
       state='clear'; clearT=0; addScore(1000);
       const allGems=items.filter(i=>'GRO'.includes(i.ch)&&i.taken).length>=gemsInLevel, got=1|(allGems?2:0)|(deathsThisLevel===0?4:0);
-      if(!customMode){ const st=Store.data.stars; while(st.length<LEVELS.length) st.push(0); st[lvlIdx]|=got; }
+      if(!customMode){ const st=Store.data.stars; while(st.length<=lvlIdx) st.push(0); st[lvlIdx]|=got; }
       recordProgress(true); SFX.win(); updateHud(); spawn(door.x,door.y+1,0x6dff8a,30,7); feel(0.1,0.25,0,[30,30,30]);
       const n=(got&1)+((got>>1)&1)+((got>>2)&1);
       toast('LEVEL COMPLETE!<br>'+'\u2605'.repeat(n)+'\u2606'.repeat(3-n)+'<br><span style="font-size:10px">'+(allGems?'ALL GEMS':'MISSED GEMS')+' \u00b7 '+(deathsThisLevel?'DIED '+deathsThisLevel+'x':'NO DEATHS')+'</span>',2600);
@@ -1736,8 +1881,7 @@ function frame(now){
     clearT+=dt;
     if(clearT>1.8){
       if(customMode){ openEditor(); toast('LEVEL COMPLETE! SCORE '+score+'<br>BACK IN THE EDITOR',2600); }
-      else if(lvlIdx+1<LEVELS.length) startInterlude(lvlIdx+1);
-      else { state='won'; pauseRequested=false; SFX.win(); showOverlay('YOU WIN!','FINAL SCORE '+String(score).padStart(6,'0'),'You escaped every cave!<br>You are a true treasure hunter!',TAP()+' TO PLAY AGAIN'); }
+      else startInterlude(lvlIdx+1);
     }
   }
   updateAudioLoops(dt,state==='play'&&P.jetting&&P.fuel>0);
@@ -1927,17 +2071,26 @@ const TAP=()=>document.body.classList.contains('touch')?'TAP':'PRESS ENTER OR CL
 let saveWarned=false, padShown=false;
 
 /* ============================== PROGRESS + MENU ============================== */
+let viewBatch=-1;
 function recordProgress(cleared){
   if(customMode) return;
   const D=Store.data;
   D.best=Math.max(D.best,score);
-  if(cleared) D.unlocked=Math.max(D.unlocked,Math.min(LEVELS.length,lvlIdx+2));
+  if(cleared){
+    const prevU=D.unlocked;
+    D.unlocked=Math.max(D.unlocked,Math.min(999,lvlIdx+2));
+    if(Math.floor((D.unlocked-1)/BATCH_SIZE)>Math.floor((prevU-1)/BATCH_SIZE)) viewBatch=-1; /* jump to new batch of 10! */
+  }
   if(!Store.save()&&!saveWarned){ saveWarned=true; toast('PROGRESS CANNOT BE SAVED<br>IN THIS BROWSER MODE',3000); }
   Account.schedule();
 }
 function refreshMenu(){
+  const maxBatch=Math.floor((Math.max(1,Store.data.unlocked)-1)/BATCH_SIZE);
+  const curBatch=(viewBatch>=0&&viewBatch<=maxBatch)?viewBatch:maxBatch;
+  const start=curBatch*BATCH_SIZE, end=start+BATCH_SIZE;
   const totalStars=Store.data.stars.reduce((t,v)=>t+((v|0)&1)+(((v|0)>>1)&1)+(((v|0)>>2)&1),0);
-  $('oBest').textContent='HIGH SCORE '+String(Store.data.best).padStart(6,'0')+'  -  LEVELS '+Store.data.unlocked+'/'+LEVELS.length+'  -  \u2605 '+totalStars+'/'+LEVELS.length*3;
+  const endlessTag=Store.data.unlocked>CAMPAIGN_LEN?' (\u221e ENDLESS)':'';
+  $('oBest').textContent='HIGH SCORE '+String(Store.data.best).padStart(6,'0')+'  -  UNLOCKED '+Store.data.unlocked+'/'+CAMPAIGN_LEN+endlessTag+'  -  \u2605 '+totalStars;
   const cont=$('oCont');
   if(cont){
     const showCont=state==='title'&&Store.data.unlocked>1;
@@ -1946,9 +2099,28 @@ function refreshMenu(){
   }
   const rb=$('oReset');
   if(rb&&!resetArmed) rb.textContent=Account.signedIn?'RESET PROGRESS':'RESET PROGRESS (LOCAL)';
+  /* Batch tabs (shown once Level 10 is passed & Level 11+ is unlocked) */
+  const bBox=$('oBatches');
+  if(bBox){
+    bBox.innerHTML='';
+    if(maxBatch>0){
+      bBox.style.display='flex';
+      for(let bi=0;bi<=maxBatch;bi++){
+        const tb=document.createElement('button');
+        tb.className='pbtn'+(bi===curBatch?' sel':'');
+        const lo=bi*BATCH_SIZE+1, hi=lo+BATCH_SIZE-1;
+        tb.textContent=lo+'-'+hi+(lo>CAMPAIGN_LEN?' \u221e':'');
+        tb.addEventListener('pointerdown',e=>e.stopPropagation());
+        tb.addEventListener('click',()=>{ viewBatch=bi; refreshMenu(); });
+        bBox.appendChild(tb);
+      }
+    } else bBox.style.display='none';
+  }
+  /* Show strictly 10 levels at a time */
   const box=$('oLevels'); box.innerHTML='';
-  for(let i=0;i<LEVELS.length;i++){
-    const b=document.createElement('button'); b.className='pbtn lv'; b.title=LEVELS[i].name;
+  for(let i=start;i<end;i++){
+    const b=document.createElement('button'); b.className='pbtn lv';
+    b.title=i<CAMPAIGN_LEN&&LEVELS[i]?LEVELS[i].name:('ENDLESS LEVEL '+(i+1));
     const sv=Store.data.stars[i]|0, ns=(sv&1)+((sv>>1)&1)+((sv>>2)&1);
     b.innerHTML=(i+1)+'<span class="st">'+(sv?'\u2605'.repeat(ns)+'\u2606'.repeat(3-ns):'&nbsp;')+'</span>';
     if(i>=Store.data.unlocked){ b.disabled=true; b.classList.add('lock'); }
@@ -2008,8 +2180,8 @@ function mergeProgress(d){
   if(!d||typeof d!=='object') return; const D=Store.data; let changed=false;
   const b=Math.floor(+d.best), u=Math.floor(+d.unlocked);
   if(Number.isFinite(b)&&b>D.best){ D.best=b; changed=true; }
-  if(Number.isFinite(u)&&u>D.unlocked){ D.unlocked=Math.max(1,Math.min(LEVELS.length,u)); changed=true; }
-  if(Array.isArray(d.stars)) d.stars.slice(0,LEVELS.length).forEach((v,i)=>{ const nv=(D.stars[i]|0)|((+v|0)&7); if(nv!==(D.stars[i]|0)){ while(D.stars.length<=i) D.stars.push(0); D.stars[i]=nv; changed=true; } });
+  if(Number.isFinite(u)&&u>D.unlocked){ D.unlocked=Math.max(1,Math.min(999,u)); changed=true; }
+  if(Array.isArray(d.stars)) d.stars.slice(0,200).forEach((v,i)=>{ const nv=(D.stars[i]|0)|((+v|0)&7); if(nv!==(D.stars[i]|0)){ while(D.stars.length<=i) D.stars.push(0); D.stars[i]=nv; changed=true; } });
   if(changed){ Store.save(); if(state==='title'||state==='over'||state==='won') refreshMenu(); }
 }
 let delArmed=0;
@@ -2109,7 +2281,7 @@ function edArmWarn(action,msg){
 }
 function edPopulateTemplates(){
   const sel=$('eTemplate'); if(!sel||sel.options.length) return;
-  for(let i=0;i<LEVELS.length;i++){
+  for(let i=0;i<CAMPAIGN_LEN;i++){
     const o=document.createElement('option'); o.value=String(i); o.textContent='Tpl: L'+(i+1); sel.appendChild(o);
   }
 }
@@ -2270,7 +2442,7 @@ if($('eLoadSlot')) $('eLoadSlot').addEventListener('click',()=>{
   else { edMsg('Slot '+slot+' is empty. Build and press SAVE to fill it.'); }
 });
 if($('eLoadTpl')) $('eLoadTpl').addEventListener('click',()=>{
-  const idx=Math.max(0,Math.min(LEVELS.length-1,+($('eTemplate')&&$('eTemplate').value)||0));
+  const idx=Math.max(0,Math.min(CAMPAIGN_LEN-1,+($('eTemplate')&&$('eTemplate').value)||0));
   const L=LEVELS[idx];
   const lines=L.grid.map(r=>r.slice(0,ED_MAXW));
   edSnap(); edLoadRows(lines,idx<3?idx:(idx%ED_THEMES.length),L.ufoFire!==false,Math.min(1.5,+(L.speed||1).toFixed(2)));
@@ -2353,7 +2525,7 @@ function openSharedFromHash(){
 
 /* title-screen buttons */
 ['oCont','oNew','oEdit','oCustom','oLead','oKeys','oReset'].forEach(id=>{ if($(id)) $(id).addEventListener('pointerdown',e=>e.stopPropagation()); });
-if($('oCont')) $('oCont').addEventListener('click',()=>{ initAudio(); startGame(Math.max(0,Math.min(LEVELS.length-1,Store.data.unlocked-1))); });
+if($('oCont')) $('oCont').addEventListener('click',()=>{ initAudio(); startGame(Math.max(0,Math.min(998,Store.data.unlocked-1))); });
 $('oEdit').addEventListener('click',()=>{ initAudio(); openEditor(); });
 $('oNew').addEventListener('click',()=>{ initAudio(); startGame(0); });
 $('oCustom').addEventListener('click',()=>{ initAudio(); playCustom(true); });

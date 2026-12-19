@@ -46,7 +46,9 @@
   .pbtn.lv{padding:7px 6px;font-size:9px;min-width:36px}
   .pbtn.lock{opacity:.3;cursor:not-allowed}
   .pbtn.lock:hover{border-color:#5a5f8a}
-  #oLevels{touch-action:pan-y;max-width:660px;max-height:118px;overflow:auto;gap:6px;padding:4px;border:2px solid #2c2f4d;background:rgba(0,0,0,.35)}
+  #oBatches{gap:6px;margin-top:10px}
+  #oBatches .pbtn{padding:6px 9px;font-size:9px}
+  #oLevels{touch-action:pan-y;max-width:660px;overflow:auto;gap:6px;padding:6px;border:2px solid #2c2f4d;background:rgba(0,0,0,.35)}
   #oBest{margin-top:16px;color:#ffd23f;line-height:1.7}
   #editor{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;overflow-y:auto;touch-action:pan-y;background:#0b0b16;padding:10px 12px;gap:8px;cursor:default}
   #editor h3{font-size:12px;color:#ff4b3a;text-shadow:2px 2px 0 #5a0d06}
