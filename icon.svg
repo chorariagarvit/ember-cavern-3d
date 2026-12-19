@@ -1,10 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges">
-  <rect width="64" height="64" fill="#140a10"/>
-  <rect x="0" y="52" width="64" height="12" fill="#a8452a"/><rect x="0" y="57" width="64" height="2" fill="#4a1b10"/>
-  <rect x="18" y="8" width="28" height="9" fill="#f2c200"/><rect x="18" y="15" width="34" height="4" fill="#f2c200"/>
-  <rect x="20" y="17" width="24" height="16" fill="#f0b98a"/>
-  <rect x="26" y="22" width="4" height="5" fill="#111"/><rect x="36" y="22" width="4" height="5" fill="#111"/>
-  <rect x="28" y="29" width="10" height="2" fill="#8a3b2b"/>
-  <rect x="16" y="33" width="32" height="12" fill="#1f8f8f"/><rect x="16" y="41" width="32" height="3" fill="#ffd23f"/>
-  <rect x="20" y="45" width="10" height="7" fill="#4a3a8f"/><rect x="34" y="45" width="10" height="7" fill="#4a3a8f"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="54%" r="60%">
+      <stop offset="0%" stop-color="#4a1914"/>
+      <stop offset="55%" stop-color="#1d0c14"/>
+      <stop offset="100%" stop-color="#0b0b16"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="36%">
+      <stop offset="0%" stop-color="#ffd23f" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#ff6a1a" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#ff3a1a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff199"/>
+      <stop offset="45%" stop-color="#ffd23f"/>
+      <stop offset="100%" stop-color="#c97d08"/>
+    </linearGradient>
+    <linearGradient id="goldDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e59a16"/>
+      <stop offset="100%" stop-color="#8b4f05"/>
+    </linearGradient>
+    <linearGradient id="flameOut" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ff3b1f"/>
+      <stop offset="60%" stop-color="#ff7a1a"/>
+      <stop offset="100%" stop-color="#ffd23f"/>
+    </linearGradient>
+    <linearGradient id="brick" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c45633"/>
+      <stop offset="100%" stop-color="#7c2e19"/>
+    </linearGradient>
+    <linearGradient id="blueGem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9ee8ff"/>
+      <stop offset="50%" stop-color="#3fb0ff"/>
+      <stop offset="100%" stop-color="#175fa8"/>
+    </linearGradient>
+    <linearGradient id="redGem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff99ab"/>
+      <stop offset="50%" stop-color="#ff2f55"/>
+      <stop offset="100%" stop-color="#8f102b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background cavern -->
+  <rect width="64" height="64" fill="url(#bg)"/>
+
+  <!-- Subtle cavern brick arch -->
+  <path d="M0 0h64v64H52V32c0-11-9-20-20-20s-20 9-20 20v32H0V0z" fill="#2b1214" opacity="0.72"/>
+  <path d="M6 64V32C6 17.6 17.6 6 32 6s26 11.6 26 26v32h-5V32c0-11.6-9.4-21-21-21S11 20.4 11 32v32H6z" fill="url(#brick)" opacity="0.88"/>
+
+  <!-- Warm ember glow behind trophy -->
+  <circle cx="32" cy="34" r="24" fill="url(#glow)"/>
+
+  <!-- Ember flames behind cup -->
+  <path d="M18 44c-2-7 1-14 5-18 0 4 2 6 3 6 0-7 3-13 6-18 4 5 7 11 7 18 1 0 3-2 3-5 4 4 6 10 4 17z" fill="url(#flameOut)"/>
+  <path d="M23 44c-1-5 2-10 4-13 1 3 2 4 3 4 0-5 2-9 3-12 3 4 4 8 4 12 1 0 2-1 2-3 3 3 3 7 2 12z" fill="#ffe066" opacity="0.85"/>
+
+  <!-- Pedestal / brick floor -->
+  <rect x="0" y="52" width="64" height="12" fill="url(#brick)"/>
+  <rect x="0" y="52" width="64" height="2" fill="#e07a52" opacity="0.65"/>
+  <rect x="0" y="57" width="64" height="1.5" fill="#4a1b10"/>
+  <rect x="16" y="52" width="1.5" height="5" fill="#4a1b10"/>
+  <rect x="42" y="52" width="1.5" height="5" fill="#4a1b10"/>
+  <rect x="29" y="57" width="1.5" height="7" fill="#4a1b10"/>
+  <rect x="20" y="48" width="24" height="5" rx="1" fill="#4a4a5e"/>
+  <rect x="20" y="48" width="24" height="1.5" fill="#7f88a8"/>
+
+  <!-- Golden trophy -->
+  <!-- Handles -->
+  <path d="M21 25h-4c-2.2 0-3.5 1.8-3.5 4s1.5 5 5.2 5h2.3v-2.6h-2c-1.8 0-2.6-1.1-2.6-2.4 0-1 .5-1.5 1.4-1.5H21V25z" fill="url(#goldDark)"/>
+  <path d="M43 25h4c2.2 0 3.5 1.8 3.5 4s-1.5 5-5.2 5H43v-2.6h2c1.8 0 2.6-1.1 2.6-2.4 0-1-.5-1.5-1.4-1.5H43V25z" fill="url(#goldDark)"/>
+  <!-- Cup body -->
+  <path d="M20 22h24v6c0 7.2-5 12.2-12 12.2S20 35.2 20 28v-6z" fill="url(#gold)"/>
+  <!-- Specular highlight -->
+  <path d="M23.5 23.5h4.5v5.5c0 4.2 1.6 7.5 3.6 9.3-4.7-0.8-8.1-4.8-8.1-10.3v-4.5z" fill="#fff8c4" opacity="0.65"/>
+  <!-- Rim -->
+  <rect x="18.5" y="20" width="27" height="3.2" rx="1.4" fill="#ffe985"/>
+  <!-- Stem & base -->
+  <rect x="29.5" y="39.5" width="5" height="6" fill="url(#goldDark)"/>
+  <rect x="24" y="44.5" width="16" height="3.8" rx="1" fill="url(#gold)"/>
+
+  <!-- Floating gems -->
+  <polygon points="12,18 15.5,23 12,28 8.5,23" fill="url(#blueGem)" stroke="#ccf4ff" stroke-width="0.6"/>
+  <polygon points="52,18 55.5,23 52,28 48.5,23" fill="url(#redGem)" stroke="#ffd1da" stroke-width="0.6"/>
+
+  <!-- Rising ember sparks -->
+  <circle cx="24" cy="14" r="1.1" fill="#ffd23f"/>
+  <circle cx="40" cy="12" r="0.9" fill="#ff9a2a"/>
+  <circle cx="33" cy="9" r="1.2" fill="#fff199"/>
+  <circle cx="47" cy="40" r="0.9" fill="#ff7a1a"/>
+  <circle cx="17" cy="39" r="0.8" fill="#ffd23f"/>
 </svg>

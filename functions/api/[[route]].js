@@ -3,13 +3,17 @@
    Routes (all under /api/):
      GET    auth/google/start | auth/github/start        send the player to the provider
      GET    auth/google/callback | auth/github/callback  create a session, back to the game
-     GET    me          {signedIn, provider}
+     GET    me          {signedIn, provider, ...}
      GET    progress    the saved progress
      PUT    progress    merge the browser's progress with the saved one, return the result
+     DELETE progress    clear the player's saved progress on the server
+     GET    leaderboard top players who picked a nickname (no emails or real names)
+     GET    unsubscribe one-click email opt-out via token (?token=...)
+     POST   unsubscribe one-click email opt-out via token
      POST   logout      end this session
      DELETE account     delete the player's account, sessions and progress
 
-     PUT    profile     {nickname, updatesOptIn} - the player's chosen nickname and email-updates choice
+     PUT    profile     {nickname, updatesOptIn} - the player's chosen nickname and email-updates choice (rate limited)
 
    What is stored: the provider name, a salted hash of the provider's account number, session-token hashes,
    the progress (best score, levels unlocked, stars), the nickname the player picks, and:
@@ -82,7 +86,7 @@ function suggestNick(name) {   /* a starting point from the Google name or GitHu
 /* ---------- sessions ---------- */
 async function currentUser(req, env) {
   const t = getCookie(req, 'ec_sess'); if (!t || t.length > 100) return null;
-  return await env.DB.prepare('SELECT s.user_id AS id, u.provider AS provider, u.nickname AS nickname, u.provider_name AS providerName, u.email AS email, u.updates_opt_in AS optIn FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+  return await env.DB.prepare('SELECT s.user_id AS id, u.provider AS provider, u.nickname AS nickname, u.provider_name AS providerName, u.email AS email, u.updates_opt_in AS optIn, u.profile_updated_at AS profileUpdatedAt, u.unsubscribe_token AS unsubToken FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(await sha256hex(t), now()).first();
 }
 const sameOrigin = (req, env) => { const o = req.headers.get('origin'); return !o || o === new URL(req.url).origin || o === publicBase(req, env).origin; };
@@ -158,8 +162,13 @@ async function route({ request: req, env, params }) {
     return json(u ? { signedIn: true, provider: u.provider, providers, nickname: u.nickname || null, suggestedNickname: suggestNick(u.providerName),
       email: u.email || null, updatesOptIn: u.optIn === 1 } : { signedIn: false, providers });
   }
-  if (path === 'progress' && (m === 'GET' || m === 'PUT')) {
+  if (path === 'progress' && (m === 'GET' || m === 'PUT' || m === 'DELETE')) {
     const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
+    if (m === 'DELETE') {
+      if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
+      await env.DB.prepare('DELETE FROM progress WHERE user_id = ?').bind(u.id).run();
+      return json(clean({}));
+    }
     const row = await env.DB.prepare('SELECT data, updated_at FROM progress WHERE user_id = ?').bind(u.id).first();
     const saved = clean(row ? JSON.parse(row.data) : {});
     if (m === 'GET') return json(saved);
@@ -172,9 +181,30 @@ async function route({ request: req, env, params }) {
       .bind(u.id, JSON.stringify(merged), now()).run();
     return json(merged);
   }
+  if (path === 'leaderboard' && m === 'GET') {
+    const res = await env.DB.prepare(
+      `SELECT u.nickname AS nickname, p.data AS data
+       FROM progress p
+       JOIN users u ON u.id = p.user_id
+       WHERE u.nickname IS NOT NULL
+       ORDER BY COALESCE(CAST(json_extract(p.data, '$.best') AS INTEGER), 0) DESC,
+                COALESCE(CAST(json_extract(p.data, '$.unlocked') AS INTEGER), 1) DESC
+       LIMIT 25`
+    ).all();
+    const rows = (res && Array.isArray(res.results) ? res.results : []).map((r, i) => {
+      let d = {}; try { d = clean(JSON.parse(r.data)); } catch (_) { d = clean({}); }
+      const stars = d.stars.reduce((t, v) => t + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0);
+      return { rank: i + 1, nickname: r.nickname, best: d.best, unlocked: d.unlocked, stars };
+    });
+    return json({ entries: rows }, 200, [['cache-control', 'public, max-age=30']]);
+  }
   if (path === 'profile' && m === 'PUT') {
     if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
     const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
+    const t = now();
+    if (u.profileUpdatedAt && t - u.profileUpdatedAt < WRITE_GAP) {
+      return json({ error: 'Please wait a moment before trying again.' }, 429, [['retry-after', String(WRITE_GAP)]]);
+    }
     const text = await req.text(); if (text.length > 512) return json({ error: 'Too large.' }, 413);
     let body; try { body = JSON.parse(text); } catch (e) { return json({ error: 'Bad data.' }, 400); }
     let nickname = u.nickname, optIn = u.optIn === 1, optChanged = false;
@@ -182,15 +212,36 @@ async function route({ request: req, env, params }) {
       const err = nickError(body.nickname); if (err) return json({ error: err }, 400);
       nickname = String(body.nickname).trim().replace(/\s+/g, ' ');
       const taken = await env.DB.prepare('SELECT id FROM users WHERE lower(nickname) = lower(?) AND id <> ?').bind(nickname, u.id).first();
-      if (taken) return json({ error: 'That nickname is taken - try another.' }, 409);
+      if (taken) {
+        await env.DB.prepare('UPDATE users SET profile_updated_at = ? WHERE id = ?').bind(t, u.id).run();
+        return json({ error: 'That nickname is taken - try another.' }, 409);
+      }
     }
     if (body.updatesOptIn !== undefined) { const v = body.updatesOptIn === true; if (v !== optIn) { optIn = v; optChanged = true; } }
     if (optIn && !u.email) optIn = false;   /* nothing to send to (e.g. GitHub sign-in) */
+    const unsubToken = optIn ? (u.unsubToken || randomToken(24)) : null;
     try {
-      await env.DB.prepare('UPDATE users SET nickname = ?, updates_opt_in = ?, opt_in_at = CASE WHEN ? THEN ? ELSE opt_in_at END WHERE id = ?')
-        .bind(nickname, optIn ? 1 : 0, optChanged ? 1 : 0, now(), u.id).run();
+      await env.DB.prepare('UPDATE users SET nickname = ?, updates_opt_in = ?, opt_in_at = CASE WHEN ? THEN ? ELSE opt_in_at END, profile_updated_at = ?, unsubscribe_token = ? WHERE id = ?')
+        .bind(nickname, optIn ? 1 : 0, optChanged ? 1 : 0, t, t, unsubToken, u.id).run();
     } catch (e) { return json({ error: 'That nickname is taken - try another.' }, 409); }
     return json({ nickname, updatesOptIn: optIn });
+  }
+  if (path === 'unsubscribe' && (m === 'GET' || m === 'POST')) {
+    const url = new URL(req.url);
+    let token = url.searchParams.get('token') || '';
+    if (!token && m === 'POST') {
+      try { const b = JSON.parse(await req.text()); token = typeof b.token === 'string' ? b.token : ''; } catch (_) {}
+    }
+    token = token.trim();
+    const wantsJson = m === 'POST' || /application\/json/i.test(req.headers.get('accept') || '');
+    if (!token || token.length > 100 || !/^[A-Za-z0-9_-]+$/.test(token)) {
+      if (wantsJson) return json({ error: 'Invalid unsubscribe link.' }, 400);
+      return new Response('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe - Ember Cavern 3D</title><body style="background:#0b0b16;color:#cfd6ff;font:16px/1.6 system-ui,sans-serif;padding:40px 20px;max-width:520px;margin:auto"><h1 style="color:#ff4b3a">Invalid link</h1><p>This unsubscribe link is not valid or has already been used.</p><p><a href="../" style="color:#6ef0ff">Back to Ember Cavern 3D</a></p></body></html>', { status: 400, headers: [['content-type', 'text/html; charset=utf-8'], ['cache-control', 'no-store']] });
+    }
+    const r = await env.DB.prepare('UPDATE users SET updates_opt_in = 0, opt_in_at = ?, unsubscribe_token = NULL WHERE unsubscribe_token = ?').bind(now(), token).run();
+    const changed = r && r.meta && r.meta.changes > 0;
+    if (wantsJson) return json({ ok: true, unsubscribed: !!changed });
+    return new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribed - Ember Cavern 3D</title><body style="background:#0b0b16;color:#cfd6ff;font:16px/1.6 system-ui,sans-serif;padding:40px 20px;max-width:520px;margin:auto"><h1 style="color:#6dff8a">${changed ? 'Unsubscribed' : 'Already unsubscribed'}</h1><p>${changed ? 'You will no longer receive Ember Cavern 3D game update emails.' : 'This link has already been used or is no longer active.'}</p><p>You can change this preference any time from <b>CHANGE NAME</b> on the title screen.</p><p><a href="../" style="color:#6ef0ff">Back to Ember Cavern 3D</a></p></body></html>`, { status: 200, headers: [['content-type', 'text/html; charset=utf-8'], ['cache-control', 'no-store']] });
   }
   if (path === 'logout' && m === 'POST') {
     if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);

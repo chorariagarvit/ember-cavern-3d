@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#0b0b16">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="fonts/PressStart2P.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="css/style.css">
@@ -20,8 +21,13 @@
   <div>LIVES <b id="hLives">3</b></div>
   <div id="hTrophy">TROPHY: <b>NOT YET</b></div>
   <div id="hGun" style="display:none"><b>GUN</b> [X]</div>
-  <button id="hMenu" class="pbtn" title="Pause / main menu (Esc)">&#9776; MENU</button>
-  <div id="fuelwrap">JET <div id="fuelbar"><div id="fuel"></div></div></div>
+  <div id="hChill" style="display:none"><b>CHILLED</b> <span id="hChillT">3.0s</span></div>
+  <div id="hBoss" style="display:none">BOSS <div id="bossbar"><div id="bossfill"></div></div></div>
+  <div class="hbtns">
+    <button id="hMute" class="pbtn" title="Toggle sound (M)" aria-label="Toggle sound">SND ON</button>
+    <button id="hMenu" class="pbtn" title="Pause / main menu (Esc)">&#9776; MENU</button>
+  </div>
+  <div id="fuelwrap"><span id="fuelLab">JET</span> <div id="fuelbar"><div id="fuel"></div></div></div>
 </div>
 <div id="toast"></div>
 <div id="overlay">
@@ -29,24 +35,47 @@
   <h2 id="oSub">Grab the trophy. Escape 50 caves.</h2>
   <p id="oBody">Grab the <b style="color:#ffd23f">TROPHY</b>, then reach the <b style="color:#6dff8a">EXIT DOOR</b>.<br>
   Collect gems for points. Avoid fire, water, weeds and monsters.<br><br>
-  <b>← →</b> / <b>A D</b> move &nbsp; <b>↑</b> / <b>W</b> / <b>SPACE</b> jump<br>
-  <b>X</b> / <b>Z</b> / <b>J</b> / <b>CTRL</b> shoot the revolver (6 bullets, ammo boxes refill) &nbsp; <b>M</b> sound &nbsp; <b>Esc</b> pause / menu<br>
-  Hold jump with the jetpack to fly.</p>
+  <span class="ctrl"><b>← →</b> / <b>A D</b> move</span> &nbsp; <span class="ctrl"><b>↑</b> / <b>W</b> / <b>SPACE</b> jump</span> &nbsp; <span class="ctrl"><b>↓</b> / <b>S</b> climb / descend</span><br>
+  <span class="ctrl"><b>X</b> / <b>Z</b> / <b>J</b> / <b>CTRL</b> shoot</span> &nbsp; <span class="ctrl"><b>SHIFT</b> / <b>Q</b> toggle jetpack</span> &nbsp; <span class="ctrl"><b>M</b> sound</span> &nbsp; <span class="ctrl"><b>Esc</b> pause</span></p>
   <div class="go" id="oGo">PRESS ENTER OR CLICK TO START</div>
   <div class="fine" id="oBest"></div>
   <div class="menu" id="oLevels"></div>
-  <div class="menu"><button class="pbtn" id="oNew" style="display:none;color:#6dff8a">NEW GAME (N)</button><button class="pbtn" id="oEdit">LEVEL EDITOR (E)</button><button class="pbtn" id="oCustom">PLAY MY LEVEL (C)</button><button class="pbtn" id="oReset">RESET PROGRESS</button></div>
+  <div class="menu">
+    <button class="pbtn" id="oCont" style="display:none;color:#6dff8a">CONTINUE LEVEL 1</button>
+    <button class="pbtn" id="oNew" style="display:none;color:#6dff8a">NEW GAME (N)</button>
+    <button class="pbtn" id="oEdit">LEVEL EDITOR (E)</button>
+    <button class="pbtn" id="oCustom">PLAY MY LEVEL (C)</button>
+    <button class="pbtn" id="oLead" style="color:#6ef0ff">LEADERBOARD</button>
+    <button class="pbtn" id="oKeys">CONTROLS</button>
+    <button class="pbtn" id="oReset">RESET PROGRESS</button>
+  </div>
   <div class="menu acctrow" id="oAcct" style="display:none"></div>
   <div class="fine">An original indie browser game. All art, code and sounds are made for this project.<br><a class="flink" href="https://github.com/chorariagarvit/ember-cavern-3d" target="_blank" rel="noopener">SOURCE ON GITHUB</a> &middot; <a class="flink" href="privacy.html">PRIVACY</a> &middot; <a class="flink" href="terms.html">TERMS</a></div>
 </div>
-<div id="nickPanel" role="dialog" aria-labelledby="nickTitle" style="display:none">
+<div id="nickPanel" class="modal" role="dialog" aria-labelledby="nickTitle" style="display:none">
   <div class="box">
     <h2 id="nickTitle">PICK A NICKNAME</h2>
-    <p class="lab">Shown in the game. You can change it any time.</p>
+    <p class="lab">Shown in the game and on the leaderboard. You can change it any time.</p>
     <input id="nickIn" maxlength="16" autocomplete="off" spellcheck="false" placeholder="3-16 letters or numbers">
     <label id="nickOptRow"><input type="checkbox" id="nickOpt"> Email me game updates (optional)<br><span id="nickEmail"></span></label>
     <div id="nickMsg"></div>
     <div class="row"><button class="pbtn" id="nickSave" style="color:#6dff8a">SAVE</button><button class="pbtn" id="nickLater">LATER</button></div>
+  </div>
+</div>
+<div id="lbPanel" class="modal" role="dialog" aria-labelledby="lbTitle" style="display:none">
+  <div class="box wide">
+    <h2 id="lbTitle">LEADERBOARD</h2>
+    <p class="lab">Top players who chose a nickname. No emails or real names are shown.</p>
+    <div id="lbBody" class="lbwrap"><div class="lab">Loading...</div></div>
+    <div class="row"><button class="pbtn" id="lbRefresh">REFRESH</button><button class="pbtn" id="lbClose">CLOSE</button></div>
+  </div>
+</div>
+<div id="keysPanel" class="modal" role="dialog" aria-labelledby="keysTitle" style="display:none">
+  <div class="box wide">
+    <h2 id="keysTitle">CONTROLS</h2>
+    <p class="lab" id="keysHint">Click an action and press a key to rebind it. Gamepads work automatically (stick / D-pad, A jump, X/B shoot, Y jetpack, Start pause).</p>
+    <div id="keysList" class="kgrid"></div>
+    <div class="row"><button class="pbtn" id="keysReset">RESET DEFAULTS</button><button class="pbtn" id="keysClose" style="color:#6dff8a">DONE</button></div>
   </div>
 </div>
 <div id="pause">
@@ -54,7 +83,11 @@
   <button class="pbtn" id="pResume">RESUME</button>
   <button class="pbtn" id="pRestart">RESTART LEVEL (-1 LIFE)</button>
   <button class="pbtn" id="pEditor">BACK TO EDITOR</button>
+  <button class="pbtn" id="pMute">SOUND: ON</button>
+  <div class="pvol"><span class="lab">VOLUME</span><input id="pVol" type="range" min="0" max="100" step="5" value="80"><span class="lab" id="pVolLab">80%</span></div>
+  <button class="pbtn" id="pAmb">AMBIENCE: ON</button>
   <button class="pbtn" id="pFx">EFFECTS: ON</button>
+  <button class="pbtn" id="pKeys">CONTROLS</button>
   <button class="pbtn" id="pMenu">MAIN MENU</button>
   <div class="lab" style="margin-top:6px;font-size:9px;color:#9aa0c8">Esc or P to resume</div>
 </div>
@@ -62,8 +95,34 @@
   <div class="row"><button class="pbtn" id="eBack" style="color:#ffd23f">&#8592; BACK TO MENU</button><h3>LEVEL EDITOR</h3><span class="lab hint">Left-click / drag to paint &middot; right-click to erase &middot; Ctrl+Z undo &middot; one Start, Door and Trophy needed &middot; Esc = back</span></div>
   <div class="row" id="ePal"></div>
   <div class="row">
+    <select id="eSlot" title="Save slot"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></select>
+    <button class="pbtn" id="eLoadSlot">LOAD SLOT</button>
     <button class="pbtn" id="eW-">- WIDTH</button><span class="lab" id="eWlab">40</span><button class="pbtn" id="eW+">+ WIDTH</button>
-    <select id="eTheme"><option value="0">Theme: Cellar</option><option value="1">Theme: Caverns</option><option value="2">Theme: Depths</option></select>
+    <select id="eTheme" title="Color theme">
+      <option value="0">Theme: Cellar</option>
+      <option value="1">Theme: Caverns</option>
+      <option value="2">Theme: Depths</option>
+      <option value="3">Theme: Ember</option>
+      <option value="4">Theme: Frozen</option>
+      <option value="5">Theme: Mossy</option>
+      <option value="6">Theme: Crimson</option>
+      <option value="7">Theme: Hollow</option>
+      <option value="8">Theme: Sunken</option>
+      <option value="9">Theme: Rusty</option>
+      <option value="10">Theme: Crystal</option>
+      <option value="11">Theme: Velvet</option>
+    </select>
+    <label class="eopt"><input type="checkbox" id="eUfoFire" checked> UFO Lasers</label>
+    <select id="eSpeed" title="Monster speed">
+      <option value="0.8">Spd: 0.8x</option>
+      <option value="1" selected>Spd: 1.0x</option>
+      <option value="1.25">Spd: 1.25x</option>
+      <option value="1.5">Spd: 1.5x</option>
+    </select>
+    <select id="eTemplate" title="Campaign level template"></select>
+    <button class="pbtn" id="eLoadTpl">LOAD TPL</button>
+  </div>
+  <div class="row">
     <button class="pbtn" id="ePlay" style="color:#6dff8a">&#9654; TEST PLAY</button>
     <button class="pbtn" id="eSave">SAVE</button>
     <button class="pbtn" id="eUndo">UNDO</button>
@@ -79,8 +138,8 @@
   <textarea id="eText" spellcheck="false" placeholder="Export puts your level here as text. Paste a level here and press IMPORT to load it."></textarea>
 </div>
 <div id="touch">
-  <div class="grp"><button id="bL">◀</button><button id="bR">▶</button></div>
-  <div class="grp"><button id="bF">✸</button><button id="bJ">▲</button></div>
+  <div class="grp"><button id="bL" aria-label="Left">◀</button><button id="bD" aria-label="Down / Climb" style="display:none">▼</button><button id="bR" aria-label="Right">▶</button></div>
+  <div class="grp"><button id="bJet" aria-label="Jetpack" style="display:none">JET</button><button id="bF" aria-label="Shoot" style="display:none">✸</button><button id="bJ" aria-label="Jump">▲</button></div>
 </div>
 
 <script src="js/vendor/three.min.js"></script>

@@ -3,9 +3,15 @@
 The game works fully without this: progress is saved in the browser. This adds **optional** sign-in with
 **Google or GitHub** so players can keep their progress permanently and use it in other browsers.
 
-What is stored in D1: the provider name, a **salted hash** of the provider's account number, session-token
-hashes, and progress (best score, levels unlocked, stars). **No email, name, username or picture.**
-Google is asked only for `openid`; GitHub is asked for no extra permissions.
+What is stored in D1:
+- The provider name and a **salted hash** of the provider's account number, plus session-token hashes.
+- Game progress (best score, levels unlocked, stars).
+- The player's chosen unique **nickname** (shown in-game and on the public leaderboard).
+- **Google:** display name and verified email address (scopes `openid email profile`). Update emails are sent only when `updates_opt_in = 1` (unticked by default); opting in stores a random `unsubscribe_token` for one-click opt-out.
+- **GitHub:** public username only (no extra permissions; no email).
+- Rate-limit timestamp `profile_updated_at` to prevent rapid nickname probing.
+
+No profile pictures or other account data are stored.
 
 Files involved:
 
@@ -13,6 +19,8 @@ Files involved:
 |---|---|
 | `functions/api/[[route]].js` | All API routes (Cloudflare Pages Functions) |
 | `migrations/0001_init.sql` | D1 tables: `users`, `sessions`, `progress` |
+| `migrations/0002_profile.sql` | Profile columns: `nickname`, `provider_name`, `email`, `updates_opt_in`, `opt_in_at` |
+| `migrations/0003_profile_rate_and_unsub.sql` | Profile rate limit (`profile_updated_at`) and `unsubscribe_token` |
 | `wrangler.toml` | Pages project + D1 binding (`DB`) |
 | `privacy.html`, `terms.html` | Privacy page and Terms of Service, linked from the title screen |
 | `proxy/worker.js`, `proxy/wrangler.toml` | Small Worker that serves the Pages project at `https://gravitysolutions.in/ember-cavern/` |
@@ -23,13 +31,18 @@ API (all under `/api/`):
 |---|---|
 | `GET auth/google/start`, `GET auth/github/start` | Sends the player to the provider (PKCE + state cookie) |
 | `GET auth/google/callback`, `GET auth/github/callback` | Creates a session, returns to `/#signin=ok` (or `#signin=failed`) |
-| `GET me` | `{signedIn, provider}` |
-| `GET progress` / `PUT progress` | Read / merge-and-save progress (best score, most levels, every star are kept) |
+| `GET me` | `{signedIn, provider, providers, nickname, suggestedNickname, email, updatesOptIn}` |
+| `GET progress` / `PUT progress` / `DELETE progress` | Read / merge-and-save / clear saved progress |
+| `PUT profile` | Update chosen nickname and `updatesOptIn` (rate-limited to 1 write per 2 s) |
+| `GET leaderboard` | Top 25 players who chose a nickname (nickname, best score, unlocked level, stars only) |
+| `GET unsubscribe?token=...` / `POST unsubscribe` | One-click email opt-out (clears `updates_opt_in` and token) |
 | `POST logout` | Ends the session |
 | `DELETE account` | Deletes the account, sessions and progress |
 
 Safety built in: HttpOnly + Secure + SameSite=Lax cookies, session tokens stored only as hashes, same-origin
-check on every write, 4 KB body limit, one save per player every 2 s, all values cleaned like the game's own loader.
+check on every state-changing write (except token-authenticated `/api/unsubscribe`), 4 KB body limit on progress
+(512 B on profile), one write per player every 2 s on both `/api/progress` and `/api/profile`, and all values cleaned
+like the game's own loader.
 
 ### Where it is served
 
@@ -87,8 +100,9 @@ npx wrangler d1 migrations apply ember-cavern --remote
 ## 2. Create the Google sign-in client
 
 1. Open Google Cloud Console → **APIs & Services** → **OAuth consent screen**. Choose **External**, fill in the app
-   name, support contact and the privacy page URL (`https://gravitysolutions.in/ember-cavern/privacy.html`). Add **no scopes** beyond the
-   defaults (the game only requests `openid`). Publish the app when ready.
+   name, support contact and the privacy page URL (`https://gravitysolutions.in/ember-cavern/privacy.html`). Include
+   the `openid`, `email`, and `profile` scopes (used to suggest a nickname and offer optional update emails). Publish
+   the app when ready.
 2. **Credentials** → **Create credentials** → **OAuth client ID** → **Web application**.
 3. Authorized redirect URI: `https://gravitysolutions.in/ember-cavern/api/auth/google/callback`
    (and `http://localhost:8788/ember-cavern/api/auth/google/callback` for local testing).
@@ -191,7 +205,7 @@ Note: `python3 -m http.server` serves only the static game - the sign-in area st
 
 In the Cloudflare dashboard → **Security** → **WAF** → **Rate limiting rules**, add a rule such as
 "requests to `/api/*` from one IP: max 60 per minute → block for 1 minute". The API already limits each player
-to one save every 2 seconds.
+to one write every 2 seconds on both `/api/progress` and `/api/profile`.
 
 ## Free-tier budget
 

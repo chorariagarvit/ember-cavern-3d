@@ -15,31 +15,38 @@ ES modules are not used, but the service worker and font loading need a web serv
 | Action | Keys |
 |---|---|
 | Move | ← → / A D |
-| Jump (hold with jetpack to fly) | ↑ / W / Space |
+| Jump / Climb up | ↑ / W / Space |
+| Climb down / Jetpack descend | ↓ / S |
 | Shoot (revolver: 6 bullets; ammo boxes add 6, max 12) | X / Z / J / Ctrl |
-| Mute | M |
+| Toggle jetpack (when carrying one) | Shift / Q |
+| Mute / Sound | M (or the HUD / Pause sound button) |
 | Pause / back to main menu | Esc or P (or the MENU button) |
 | Level editor / play saved custom level | E / C (title, game-over or win screen) |
 
-Touch devices get on-screen buttons automatically.
+Touch devices get on-screen buttons automatically (Fire, Jetpack, and Down appear contextually). Gamepads are supported automatically (left stick / D-pad, A jump, X/B shoot, Y jetpack, Start pause). Keys can be rebound under **CONTROLS**.
 
 ## What is saved
 In the browser (localStorage), always:
 
 | Key | Contents |
 |---|---|
-| `emberCavern3D.v1` | high score, levels unlocked, stars per level, sound and effects settings |
-| `emberCavern3D.customLevel` | the level you built in the editor |
+| `emberCavern3D.v1` | high score, levels unlocked, stars per level, sound, volume, ambience, effects and custom key bindings |
+| `emberCavern3D.customLevel` (`.2`, `.3`) | up to 3 saved levels built in the editor (including theme, UFO laser and speed options) |
 
-**Optional sign-in (Google or GitHub)** keeps progress permanently and syncs it between browsers, when the game is
-hosted on Cloudflare Pages with its D1 database (see [docs/CLOUDFLARE-LOGIN.md](docs/CLOUDFLARE-LOGIN.md)). No email,
-name or username is stored - only a hashed account number and the progress. On any other host the sign-in area is
-simply hidden and everything else works. See [privacy.html](privacy.html).
+**Optional sign-in (Google or GitHub)** keeps progress permanently, lets you pick a unique nickname (shown in-game and
+on the optional leaderboard), and syncs progress between browsers when the game is hosted on Cloudflare Pages with its
+D1 database (see [docs/CLOUDFLARE-LOGIN.md](docs/CLOUDFLARE-LOGIN.md)). Stored data:
+- A salted hash of the provider account number and session-token hashes.
+- Your chosen nickname and game progress (best score, levels unlocked, stars).
+- **Google:** display name and verified email address (`openid email profile`). Game update emails are sent only if you tick the (unticked by default) opt-in box, and every email includes a one-click unsubscribe link (`/api/unsubscribe`).
+- **GitHub:** public username only (no email, no extra permissions).
+
+On any other host the sign-in area and leaderboard backend are simply unavailable and everything else works. See [privacy.html](privacy.html).
 
 Custom levels can also be shared with the editor's **SHARE LINK** button: the whole level travels inside the link,
 no server needed.
 
-"RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score and unlocked levels; the sound setting and your custom level are kept. Use the editor's EXPORT / IMPORT to move a custom level between browsers.
+"RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score, unlocked levels and stars (on the server too when signed in; labelled `(LOCAL)` when signed out). Sound, effects, key bindings and your custom levels are kept. Use the editor's EXPORT / IMPORT to move custom levels between browsers.
 
 ## Levels
 Levels 1-3 are hand-built. Levels 4-50 are generated from a fixed seed in `js/game.js` (`genLevel`), so each level is identical every time, and get harder quickly: rising and falling ground, stepping stones, floating bridges, tunnels and faster monsters. Each level has at most one jetpack. Clearing a level unlocks the next one, and a short bonus tunnel walk plays between levels.
@@ -53,6 +60,11 @@ Monsters:
 | `B` | Cinder Bat | 8 | 300 | Waits in the air, then dives at the spot where you were |
 | `F` | Frost Wisp | 10 | 400 | Fires frost bolts that slow you down for 3 s |
 | `K` | Kiln Totem | 12 | 500 | Spits fireballs along the floor; takes 2 shots |
+| `X` | Cavern Warden (Boss) | 15 (every 5 levels) | 1500 | Armored guardian that patrols, hops and spits twin fireballs |
+
+Other tiles available in Levels 13–50 and the Level Editor: `L` (climbable ladder/vine), `H` (passable secret wall),
+`V` (secret warp zone), `M` (moving platform), `C` (crumbling platform) and `+` (1-UP extra life; bonus lives are also
+awarded every 20,000 points).
 
 ## Deploy (any static host)
 Upload the folder as-is; the entry point is `index.html`. There is no build step.
@@ -67,7 +79,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v20` → `embercavern-v21`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v23` → `embercavern-v24`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup

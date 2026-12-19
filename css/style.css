@@ -8,13 +8,21 @@
   #fuelwrap{display:none;align-items:center;gap:8px}
   #fuelbar{width:90px;height:10px;border:2px solid #fff;background:#222}
   #fuel{height:100%;width:100%;transition:none;will-change:width;background:linear-gradient(90deg,#ff6a00,#ffd23f)}
+  #fuelwrap.on #fuelLab{color:#6dff8a}
+  #hChill b{color:#7fd8ff}
+  #hBoss{display:none;align-items:center;gap:8px;color:#ff8a7a}
+  #bossbar{width:110px;height:10px;border:2px solid #ff8a7a;background:#220808}
+  #bossfill{height:100%;width:100%;background:linear-gradient(90deg,#ff2a2a,#ffd23f)}
+  .hbtns{display:flex;gap:8px;align-items:center;pointer-events:auto}
+  #hMute,#hMenu{pointer-events:auto;padding:6px 8px;font-size:9px}
+  #hMute.off{color:#ff8a7a;border-color:#7a3333}
   #toast{position:fixed;z-index:30;left:50%;top:22%;transform:translateX(-50%);font-size:14px;text-align:center;text-shadow:3px 3px 0 #000;color:#ffd23f;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;line-height:1.6}
-  #overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;touch-action:pan-y;text-align:center;background:radial-gradient(ellipse at center,rgba(20,8,24,.72),rgba(0,0,0,.92));padding:24px;cursor:pointer}
+  #overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;touch-action:pan-y;text-align:center;background:radial-gradient(ellipse at center,rgba(20,8,24,.88),rgba(0,0,0,.96));padding:24px;cursor:pointer}
   #overlay h1{font-size:clamp(22px,5vw,46px);color:#ff4b3a;text-shadow:4px 4px 0 #5a0d06,0 0 24px rgba(255,90,40,.55);line-height:1.3;margin-bottom:10px}
   #overlay h2{font-size:clamp(11px,1.8vw,16px);color:#ffd23f;margin-bottom:26px;line-height:1.7}
   #overlay p{font-size:clamp(9px,1.3vw,12px);line-height:2.1;color:#cfd6ff;max-width:680px}
   #overlay .go{margin-top:28px;font-size:clamp(11px,1.7vw,15px);color:#6dff8a;animation:blink 1s steps(2) infinite}
-  #overlay .fine{margin-top:18px;font-size:9px;color:#7b7f9e}
+  #overlay .fine{margin-top:18px;font-size:9px;color:#7b7f9e;line-height:1.7}
   #overlay>:first-child{margin-top:auto}
   #overlay>:last-child{margin-bottom:auto}
   @keyframes blink{50%{opacity:.25}}
@@ -22,11 +30,15 @@
   #touch .grp{display:flex;gap:12px;pointer-events:auto}
   #touch button{width:68px;height:68px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(20,20,40,.55);color:#fff;font:inherit;font-size:20px;touch-action:none}
   #touch button.on{background:rgba(255,210,63,.45)}
+  #touch #bJet{font-size:11px;border-color:rgba(255,170,60,.8);color:#ffd23f}
+  #touch #bJet.active{background:rgba(255,140,20,.55);border-color:#6dff8a;color:#fff}
   body.touch.playing #touch{display:flex}
-  #hMenu{pointer-events:auto;padding:6px 8px;font-size:9px}
   #pause{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,5,15,.78)}
   #pause h2{font-size:clamp(18px,3.5vw,30px);color:#ffd23f;text-shadow:3px 3px 0 #5a3d00;margin-bottom:10px}
   #pause .pbtn{min-width:240px;font-size:12px;padding:13px 16px}
+  .pvol{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:240px;background:#23233a;border:2px solid #5a5f8a;padding:9px 12px}
+  .pvol .lab{font-size:9px;color:#cfd6ff}
+  .pvol input[type=range]{flex:1;accent-color:#ffd23f;cursor:pointer;touch-action:auto}
   #overlay .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:18px}
   .pbtn{font-family:inherit;font-size:10px;color:#fff;background:#23233a;border:2px solid #5a5f8a;padding:10px 12px;cursor:pointer;line-height:1.4}
   .pbtn:hover{border-color:#ffd23f}
@@ -35,16 +47,18 @@
   .pbtn.lock{opacity:.3;cursor:not-allowed}
   .pbtn.lock:hover{border-color:#5a5f8a}
   #oLevels{touch-action:pan-y;max-width:660px;max-height:118px;overflow:auto;gap:6px;padding:4px;border:2px solid #2c2f4d;background:rgba(0,0,0,.35)}
-  #oBest{margin-top:16px;color:#ffd23f}
+  #oBest{margin-top:16px;color:#ffd23f;line-height:1.7}
   #editor{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;overflow-y:auto;touch-action:pan-y;background:#0b0b16;padding:10px 12px;gap:8px;cursor:default}
   #editor h3{font-size:12px;color:#ff4b3a;text-shadow:2px 2px 0 #5a0d06}
-  #editor .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  #editor .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex-shrink:0}
   #editor .sw{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border:1px solid #000}
-  #eWrap{flex:1 0 auto;min-height:min(416px,62vh);touch-action:pan-x pan-y;overflow:auto;border:2px solid #5a5f8a;background:#000}
+  #eWrap{flex:1 0 auto;min-height:min(360px,50vh);touch-action:pan-x pan-y;overflow:auto;border:2px solid #5a5f8a;background:#000}
   #ec{position:static;inset:auto;width:auto;height:auto;display:block;touch-action:none;flex:none;cursor:crosshair}   /* undo the full-screen rule meant for the 3D canvas */
-  #eText{width:100%;height:56px;background:#14142a;color:#cfd6ff;border:2px solid #5a5f8a;font:11px monospace;user-select:text;-webkit-user-select:text;touch-action:auto;resize:vertical}
+  #eText{flex:0 0 64px;width:100%;height:64px;min-height:56px;background:#14142a;color:#cfd6ff;border:2px solid #5a5f8a;font:11px monospace;user-select:text;-webkit-user-select:text;touch-action:auto;resize:vertical}
   #eMsg{font-size:9px;color:#ffd23f;min-height:14px;line-height:1.5}
-  #eTheme{font-family:inherit;font-size:10px;background:#23233a;color:#fff;border:2px solid #5a5f8a;padding:9px 6px}
+  #eTheme,#eSlot,#eSpeed,#eTemplate{font-family:inherit;font-size:10px;background:#23233a;color:#fff;border:2px solid #5a5f8a;padding:9px 6px}
+  .eopt{font-size:9px;color:#cfd6ff;display:inline-flex;align-items:center;gap:6px;background:#23233a;border:2px solid #5a5f8a;padding:8px 8px;cursor:pointer}
+  .eopt input{width:14px;height:14px;accent-color:#ffd23f}
   #editor .lab{font-size:9px;color:#9aa0c8}
   #ec.pan{touch-action:pan-x pan-y;cursor:grab}
   .tonly{display:none}
@@ -55,7 +69,7 @@
   body.touch .pbtn{min-height:36px}
   body.touch .pbtn.lv{font-size:11px;min-width:40px}
   body.touch #overlay .fine,body.touch #eMsg,body.touch #editor .lab{font-size:11px}
-  body.touch #hMenu{font-size:11px;padding:8px 10px}
+  body.touch #hMenu,body.touch #hMute{font-size:11px;padding:8px 10px}
   @media (max-height:520px){
     #overlay{padding:12px}
     #overlay h1{margin-bottom:4px}
@@ -73,24 +87,36 @@
     #touch button{width:54px;height:54px;font-size:17px}
   }
   @media (max-width:520px){
-    #ePal{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x}
+    #ePal{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;flex-shrink:0;min-height:42px;padding-bottom:2px}
     #ePal .pbtn{flex:none}
     #editor .hint{display:none}
   }
   .pbtn.lv .st{display:block;font-size:7px;line-height:1;margin-top:3px;color:#ffd23f;letter-spacing:-1px;font-family:monospace}
   #oAcct{align-items:center;margin-top:12px}
-  #nickPanel{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:rgba(5,5,15,.82);padding:16px;overflow-y:auto}
-  #nickPanel .box{background:#14142a;border:2px solid #5a5f8a;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px}
-  #nickPanel h2{font-size:14px;color:#ffd23f}
-  #nickPanel .lab{font-size:9px;color:#9aa0c8;line-height:1.6}
+  .modal{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:rgba(5,5,15,.85);padding:16px;overflow-y:auto}
+  .modal .box{background:#14142a;border:2px solid #5a5f8a;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow-y:auto}
+  .modal .box.wide{max-width:560px}
+  .modal h2{font-size:14px;color:#ffd23f}
+  .modal .lab{font-size:9px;color:#9aa0c8;line-height:1.6}
+  .modal .row{display:flex;gap:10px;flex-wrap:wrap}
   #nickIn{font:14px 'Press Start 2P',monospace;padding:10px;background:#0b0b16;color:#fff;border:2px solid #5a5f8a;width:100%;user-select:text;-webkit-user-select:text;touch-action:auto}
   #nickIn:focus{outline:none;border-color:#ffd23f}
   #nickOptRow{font-size:9px;color:#cfd6ff;line-height:1.8;cursor:pointer}
   #nickOptRow input{vertical-align:middle;margin-right:6px;width:16px;height:16px}
   #nickEmail{color:#9aa0c8}
   #nickMsg{font-size:9px;color:#ff8a7a;min-height:12px;line-height:1.5}
-  #nickPanel .row{display:flex;gap:10px;flex-wrap:wrap}
-  body.touch #nickPanel .lab,body.touch #nickOptRow,body.touch #nickMsg{font-size:11px}
+  body.touch .modal .lab,body.touch #nickOptRow,body.touch #nickMsg{font-size:11px}
+  .lbwrap{max-height:52vh;overflow:auto;border:2px solid #2c2f4d;background:#0b0b16;padding:8px}
+  .lbtable{width:100%;border-collapse:collapse;font-size:9px}
+  .lbtable th,.lbtable td{padding:7px 6px;text-align:left;border-bottom:1px solid #23233a}
+  .lbtable th{color:#ffd23f}
+  .lbtable td.num,.lbtable th.num{text-align:right}
+  .lbtable tr.me td{color:#6dff8a}
+  .kgrid{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+  .kgrid .klab{font-size:9px;color:#cfd6ff}
+  .kgrid .pbtn{min-width:140px;font-size:9px;padding:8px 10px}
+  .kgrid .pbtn.listen{border-color:#ffd23f;color:#ffd23f;background:#3b3a1e}
+  body.touch .kgrid .klab,body.touch .lbtable{font-size:10px}
   #oAcct .acct{font-size:9px;color:#9aa0c8;line-height:1.6}
   #oAcct .acct.ok{color:#6dff8a}
   #oAcct .plink{font-size:9px;color:#9aa0c8;padding:8px 4px}
@@ -110,7 +136,7 @@
     #touch{padding-left:8px;padding-right:8px}
     #touch .grp{gap:8px}
     #touch button{width:58px;height:58px;font-size:18px}
-    #pause .pbtn{min-width:0;width:84vw;font-size:10px;padding:10px 8px}
+    #pause .pbtn,.pvol{min-width:0;width:84vw;font-size:10px;padding:10px 8px}
     #overlay{padding:16px 10px}
     #oLevels{gap:4px}
     .pbtn.lv{min-width:34px;padding:6px 4px}
@@ -119,5 +145,6 @@
     #hud{font-size:13px}
     #overlay p{font-size:13px}
   }
+  #oBody .ctrl{white-space:nowrap;display:inline-block}
   #overlay .fine .flink{color:#9aa0c8;text-decoration:underline;display:inline-block;padding:6px 2px}
   #overlay .fine .flink:hover{color:#ffd23f}
