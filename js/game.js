@@ -1410,10 +1410,15 @@ function animateHero(dt){
   hero.shadow.position.set(P.x,fy+0.02,0.1);
   const sc=Math.max(0.35,1-dist*0.1); hero.shadow.scale.set(sc,sc,sc); hero.shadow.material.opacity=Math.max(0.08,0.4-dist*0.04);
   hero.shadow.visible=state!=='dying';
-  /* respawn invulnerability blink & chilled blue emissive tint */
-  hero.root.visible=(state==='play'&&P.safeT>0)?(Math.floor(time*18)%2===0):true;
-  const chilled=P.slowT>0&&state==='play';
-  for(const hm of hero.mats){ hm.emissive.setHex(chilled?0x2b7cb8:0x000000); }
+  /* soft golden-white shimmer during P.safeT & icy blue emissive tint when chilled */
+  hero.root.visible=true;
+  const chilled=P.slowT>0&&state==='play', safeGlow=P.safeT>0&&state==='play';
+  const safePulse=safeGlow?0.2+0.35*(0.5+0.5*Math.sin(time*12)):0;
+  for(const hm of hero.mats){
+    if(chilled){ hm.emissive.setHex(0x2b7cb8); hm.emissiveIntensity=1; }
+    else if(safeGlow){ hm.emissive.setHex(0xffe699); hm.emissiveIntensity=safePulse; }
+    else { hm.emissive.setHex(0x000000); hm.emissiveIntensity=0; }
+  }
   heroLight.position.set(P.x,P.y+1.6,3.2);
 }
 
