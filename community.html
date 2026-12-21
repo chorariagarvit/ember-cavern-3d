@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Community Levels - Ember Cavern 3D</title>
+<meta name="description" content="Browse and play player-published levels for Ember Cavern 3D. Sign in with Google to publish your own creations.">
+<meta name="theme-color" content="#0b0b16">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/PressStart2P.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="compage">
+<main class="cwrap">
+  <header class="chead">
+    <div class="cbrand">
+      <img src="icon-192.png" alt="Ember Cavern 3D" width="48" height="48" class="cicon">
+      <div>
+        <h1>COMMUNITY LEVELS</h1>
+        <p class="csub">Play levels built and published by players.</p>
+      </div>
+    </div>
+    <nav class="cnav">
+      <a class="pbtn" href="./">&larr; BACK TO GAME</a>
+      <a class="pbtn" href="./#edit" style="color:#6dff8a">+ BUILD &amp; PUBLISH</a>
+    </nav>
+  </header>
+
+  <section class="cacct" id="cAcct" style="display:none"></section>
+
+  <section class="ctools">
+    <input id="cSearch" type="search" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Search title or creator...">
+    <div class="cbtns">
+      <button class="pbtn sel" id="cSortNew">NEWEST</button>
+      <button class="pbtn" id="cSortPop">MOST PLAYED</button>
+      <button class="pbtn" id="cMine" style="display:none">MY LEVELS</button>
+      <button class="pbtn" id="cRefresh">REFRESH</button>
+    </div>
+  </section>
+
+  <div id="cMsg" class="cmsg">Loading community levels...</div>
+  <section id="cGrid" class="cgrid" aria-live="polite"></section>
+  <div class="cmore"><button class="pbtn" id="cMore" style="display:none">LOAD MORE</button></div>
+
+  <footer class="cfoot">
+    <span>Publishing requires Google sign-in. Only your chosen nickname is shown publicly.</span>
+    <div>
+      <a class="flink" href="./">PLAY GAME</a> &middot;
+      <a class="flink" href="privacy.html">PRIVACY</a> &middot;
+      <a class="flink" href="terms.html">TERMS</a>
+    </div>
+  </footer>
+</main>
+<script src="js/community.js"></script>
+</body>
+</html>

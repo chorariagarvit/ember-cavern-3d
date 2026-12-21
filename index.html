@@ -46,6 +46,7 @@
     <button class="pbtn" id="oNew" style="display:none;color:#6dff8a">NEW GAME (N)</button>
     <button class="pbtn" id="oEdit">LEVEL EDITOR (E)</button>
     <button class="pbtn" id="oCustom">PLAY MY LEVEL (C)</button>
+    <a class="pbtn" id="oCommunity" href="community.html" style="color:#ffd23f;text-decoration:none;display:inline-flex;align-items:center">COMMUNITY LEVELS</a>
     <button class="pbtn" id="oLead" style="color:#6ef0ff">LEADERBOARD</button>
     <button class="pbtn" id="oKeys">CONTROLS</button>
     <button class="pbtn" id="oReset">RESET PROGRESS</button>
@@ -77,6 +78,22 @@
     <p class="lab" id="keysHint">Click an action and press a key to rebind it. Gamepads work automatically (stick / D-pad, A jump, X/B shoot, Y jetpack, Start pause).</p>
     <div id="keysList" class="kgrid"></div>
     <div class="row"><button class="pbtn" id="keysReset">RESET DEFAULTS</button><button class="pbtn" id="keysClose" style="color:#6dff8a">DONE</button></div>
+  </div>
+</div>
+<div id="pubPanel" class="modal" role="dialog" aria-labelledby="pubTitleHead" style="display:none">
+  <div class="box">
+    <h2 id="pubTitleHead">PUBLISH LEVEL</h2>
+    <p class="lab" id="pubAuthNote">Share your level on the Community Levels page. Requires Google sign-in.</p>
+    <div id="pubMeta"></div>
+    <input id="pubTitle" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Level title (3-40 chars)">
+    <textarea id="pubDesc" rows="2" maxlength="140" placeholder="Optional short description (max 140 chars)"></textarea>
+    <div id="pubMsg"></div>
+    <div class="row">
+      <button class="pbtn" id="pubSubmit" style="color:#6dff8a">PUBLISH</button>
+      <button class="pbtn" id="pubGoogle" style="display:none;color:#ffd23f">SIGN IN WITH GOOGLE</button>
+      <a class="pbtn" id="pubBrowse" href="community.html" style="color:#6ef0ff;text-decoration:none;display:inline-flex;align-items:center">VIEW COMMUNITY</a>
+      <button class="pbtn" id="pubCancel">CLOSE</button>
+    </div>
   </div>
 </div>
 <div id="pause">
@@ -130,6 +147,8 @@
     <button class="pbtn" id="eClear">CLEAR</button>
     <button class="pbtn" id="eExport">EXPORT</button>
     <button class="pbtn" id="eShare" style="color:#6ef0ff">SHARE LINK</button>
+    <button class="pbtn" id="ePublish" style="color:#ffd23f">PUBLISH</button>
+    <a class="pbtn" id="eCommunity" href="community.html" style="color:#6ef0ff;text-decoration:none;display:inline-flex;align-items:center">COMMUNITY</a>
     <button class="pbtn" id="eImport">IMPORT</button>
     <button class="pbtn" id="eExit">EXIT</button>
     <button class="pbtn tonly" id="ePan">MODE: PAINT</button>

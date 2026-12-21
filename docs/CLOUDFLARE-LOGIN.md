@@ -21,6 +21,8 @@ Files involved:
 | `migrations/0001_init.sql` | D1 tables: `users`, `sessions`, `progress` |
 | `migrations/0002_profile.sql` | Profile columns: `nickname`, `provider_name`, `email`, `updates_opt_in`, `opt_in_at` |
 | `migrations/0003_profile_rate_and_unsub.sql` | Profile rate limit (`profile_updated_at`) and `unsubscribe_token` |
+| `migrations/0004_community_levels.sql` | `published_levels` table for Google-published community levels |
+| `community.html`, `js/community.js` | Public page listing published levels (play, edit copy, delete own) |
 | `wrangler.toml` | Pages project + D1 binding (`DB`) |
 | `privacy.html`, `terms.html` | Privacy page and Terms of Service, linked from the title screen |
 | `proxy/worker.js`, `proxy/wrangler.toml` | Small Worker that serves the Pages project at `https://gravitysolutions.in/ember-cavern/` |
@@ -35,9 +37,13 @@ API (all under `/api/`):
 | `GET progress` / `PUT progress` / `DELETE progress` | Read / merge-and-save / clear saved progress |
 | `PUT profile` | Update chosen nickname and `updatesOptIn` (rate-limited to 1 write per 2 s) |
 | `GET leaderboard` | Top 25 players who chose a nickname (nickname, best score, unlocked level, stars only) |
+| `GET levels` / `GET levels/:id` | List or fetch community-published levels (nickname shown as creator; no emails) |
+| `POST levels` | Publish a custom level (**Google sign-in only**, max 20 levels per user, 10 s gap) |
+| `POST levels/:id/play` | Increment play count for a published level |
+| `DELETE levels/:id` | Delete your own published level (owner only) |
 | `GET unsubscribe?token=...` / `POST unsubscribe` | One-click email opt-out (clears `updates_opt_in` and token) |
 | `POST logout` | Ends the session |
-| `DELETE account` | Deletes the account, sessions and progress |
+| `DELETE account` | Deletes the account, sessions, progress and published levels |
 
 Safety built in: HttpOnly + Secure + SameSite=Lax cookies, session tokens stored only as hashes, same-origin
 check on every state-changing write (except token-authenticated `/api/unsubscribe`), 4 KB body limit on progress

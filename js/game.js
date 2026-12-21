@@ -1990,6 +1990,7 @@ window.addEventListener('keydown',e=>{
     Store.save(); rebindAct=null; renderKeysPanel(); toast('BOUND '+prettyCode(e.code),1000);
     return;
   }
+  if(pubPanel&&pubPanel.style.display==='flex'){ if(e.code==='Escape') closePubPanel(); else if(e.code==='Enter'&&e.target===$('pubTitle')) submitPublish(); return; }
   if(keysPanel&&keysPanel.style.display==='flex'){ if(e.code==='Escape') closeKeysPanel(); return; }
   if(lbPanel&&lbPanel.style.display==='flex'){ if(e.code==='Escape') closeLeaderboard(); return; }
   if(nickPanel&&nickPanel.style.display==='flex'){ if(e.code==='Escape') closeNickPanel(); else if(e.code==='Enter'&&e.target===$('nickIn')) submitNick(); return; }   /* typing a nickname */
@@ -2146,7 +2147,7 @@ const Account={ available:false, signedIn:false, provider:null, providers:[], ti
       const d=await r.json(); this.signedIn=!!d.signedIn; this.provider=d.provider||null;
       this.nickname=d.nickname||null; this.suggestedNickname=d.suggestedNickname||null; this.email=d.email||null; this.updatesOptIn=d.updatesOptIn===true;
       this.providers=Array.isArray(d.providers)?d.providers.filter(p=>p==='google'||p==='github'):[];
-      this.available=this.signedIn||this.providers.length>0; renderAccount(); refreshMenu(); if(this.signedIn){ this.sync(); if(!this.nickname&&!this.askedNick){ this.askedNick=true; openNickPanel(); } } }catch(e){}
+      this.available=this.signedIn||this.providers.length>0; renderAccount(); refreshMenu(); if(pubPanel&&pubPanel.style.display==='flex') syncPubAuthUi(); if(this.signedIn){ this.sync(); if(!this.nickname&&!this.askedNick){ this.askedNick=true; openNickPanel(); } } }catch(e){}
   },
   async sync(){
     if(!this.signedIn||this.busy) return; this.busy=true;
@@ -2167,6 +2168,14 @@ const Account={ available:false, signedIn:false, provider:null, providers:[], ti
   async resetProgress(){
     if(!this.signedIn) return true;
     try{ const r=await this.api('progress',{method:'DELETE'}); return r.ok; }catch(e){ return false; }
+  },
+  async publishLevel(payload){
+    try{
+      const r=await this.api('levels',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) return { error:d.error||'Could not publish level - please try again.' };
+      return { level:d };
+    }catch(e){ return { error:'You are offline or this host has no publish API.' }; }
   },
   async logout(){ try{ await this.api('logout',{method:'POST'}); }catch(e){} this.signedIn=false; this.provider=null; this.nickname=null; renderAccount(); refreshMenu(); toast('SIGNED OUT',1400); },
   async deleteAccount(){
@@ -2513,9 +2522,92 @@ $('eShare').addEventListener('click',()=>{
   let ok=false; try{ navigator.clipboard.writeText(link).then(()=>edMsg('Share link copied! Anyone who opens it can play your level.'),()=>edMsg('Share link is in the box below - copy it.')); ok=true; }catch(e){}
   if(!ok) edMsg('Share link is in the box below - copy it.');
 });
-/* opening a share link: load the level into the editor, but never over the player's own saved level */
+/* publish modal (Google sign-in ONLY) */
+const pubPanel=$('pubPanel');
+function syncPubAuthUi(){
+  if(!pubPanel) return;
+  const note=$('pubAuthNote'), sub=$('pubSubmit'), gbtn=$('pubGoogle'), hasG=Account.providers.includes('google');
+  const tIn=$('pubTitle'), dIn=$('pubDesc');
+  const isGoogle=Account.signedIn&&Account.provider==='google';
+  if(tIn) tIn.style.display=isGoogle?'':'none';
+  if(dIn) dIn.style.display=isGoogle?'':'none';
+  if(isGoogle){
+    note.textContent='Publishing as '+((Account.nickname||'EXPLORER').toUpperCase())+' (Google). Only your nickname is shown publicly.';
+    sub.style.display=''; gbtn.style.display='none';
+  } else if(Account.signedIn){
+    note.textContent='You are signed in with '+String(Account.provider||'').toUpperCase()+'. Publishing levels requires Google sign-in.';
+    sub.style.display='none'; gbtn.style.display=hasG?'':'none';
+  } else if(hasG){
+    note.textContent='Sign in with Google to publish your level to the Community Levels page.';
+    sub.style.display='none'; gbtn.style.display='';
+  } else {
+    note.textContent='Publishing requires Google sign-in on the Cloudflare-hosted game (API unavailable here).';
+    sub.style.display='none'; gbtn.style.display='none';
+  }
+}
+function openPubPanel(){
+  if(!pubPanel) return;
+  const err=edValidate(); if(err){ edMsg('Fix this before publishing: '+err); return; }
+  const w=edSolvableWarning();
+  if(w && !edArmWarn('publish',w)) return;
+  $('pubMsg').className=''; $('pubMsg').textContent='';
+  $('pubMeta').textContent=ed.W+'x'+ED_ROWS+' · Theme '+(ed.theme+1)+' · UFO Lasers: '+(ed.ufoFire?'ON':'OFF')+' · Speed: '+(ed.speed||1)+'x';
+  syncPubAuthUi();
+  pubPanel.style.display='flex';
+  if(Account.signedIn&&Account.provider==='google'){ try{ $('pubTitle').focus(); }catch(_){} }
+}
+function closePubPanel(){ if(pubPanel) pubPanel.style.display='none'; try{ $('pubTitle').blur(); $('pubDesc').blur(); }catch(_){} }
+async function submitPublish(){
+  const msg=$('pubMsg'), btn=$('pubSubmit');
+  msg.className=''; msg.textContent='';
+  const title=String($('pubTitle').value||'').trim(), description=String($('pubDesc').value||'').trim();
+  if(title.length<3){ msg.textContent='Title must be at least 3 characters.'; return; }
+  btn.disabled=true; btn.textContent='PUBLISHING...';
+  const res=await Account.publishLevel({ title, description, theme:ed.theme, ufoFire:!!ed.ufoFire, speed:ed.speed||1, rows:edSerialize() });
+  btn.disabled=false; btn.textContent='PUBLISH';
+  if(res.error){ msg.textContent=res.error; return; }
+  msg.className='ok'; msg.textContent='Published! Players can now find and play it on Community Levels.';
+  $('pubTitle').value=''; $('pubDesc').value='';
+  toast('LEVEL PUBLISHED!<br>OPEN COMMUNITY TO SEE IT',2600);
+}
+if(pubPanel){
+  $('pubCancel').addEventListener('click',closePubPanel);
+  $('pubSubmit').addEventListener('click',submitPublish);
+  $('pubGoogle').addEventListener('click',()=>{ edAutoSave(); location.href=BASE_PATH+'api/auth/google/start'; });
+}
+if($('ePublish')) $('ePublish').addEventListener('click',openPubPanel);
+
+/* opening a share link (#L=), published level (#P=<id>), editor copy (#E=<id>), or direct editor (#edit) */
 function openSharedFromHash(){
-  const h=(typeof location!=='undefined'&&location.hash)||''; if(h.slice(0,3)!=='#L=') return;
+  const h=(typeof location!=='undefined'&&location.hash)||'';
+  if(h==='#edit'){
+    try{ if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); }catch(_){}
+    openEditor(); return;
+  }
+  const pubM=/^#(P|E)=([1-9]\d{0,9})$/.exec(h);
+  if(pubM){
+    const mode=pubM[1], id=pubM[2];
+    try{ if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); }catch(_){}
+    Account.api('levels/'+id).then(async r=>{
+      if(!r.ok) throw new Error('not found');
+      const d=await r.json();
+      const parsed=edParseText(Array.isArray(d.rows)?d.rows.join('\n'):'',d.theme,d.ufoFire,d.speed);
+      if(parsed.err) throw new Error(parsed.err);
+      if(mode==='E'){
+        edLoadRows(parsed.lines,parsed.theme,parsed.ufoFire,parsed.speed);
+        ed.shared=true; ed.undo=[];
+        openEditor(); edMsg('Loaded "'+d.title+'" by '+d.author+'. Edit and SAVE to keep your own copy.');
+      } else {
+        customMode=true; pauseRequested=false; score=0; lives=3; nextLifeScore=LIFE_STEP;
+        loadLevel(0,{name:d.title,theme:ED_THEMES[Math.max(0,Math.min(ED_THEMES.length-1,parsed.theme|0))],ufoFire:parsed.ufoFire!==false,speed:parsed.speed||1,grid:parsed.lines});
+        state='play'; hideOverlay();
+        toast(d.title.toUpperCase()+'<br>BY '+String(d.author||'EXPLORER').toUpperCase(),2800);
+        Account.api('levels/'+id+'/play',{method:'POST'}).catch(()=>{});
+      }
+    }).catch(()=>{ toast('COULD NOT LOAD COMMUNITY LEVEL',2400); });
+    return;
+  }
+  if(h.slice(0,3)!=='#L=') return;
   try{ if(typeof history!=='undefined'&&history.replaceState) history.replaceState(null,'',location.pathname+location.search); }catch(_){}
   const r=edUnpack(h.slice(3));
   if(r.err){ toast(r.err.toUpperCase(),2600); return; }
@@ -2524,7 +2616,7 @@ function openSharedFromHash(){
 }
 
 /* title-screen buttons */
-['oCont','oNew','oEdit','oCustom','oLead','oKeys','oReset'].forEach(id=>{ if($(id)) $(id).addEventListener('pointerdown',e=>e.stopPropagation()); });
+['oCont','oNew','oEdit','oCustom','oCommunity','oLead','oKeys','oReset'].forEach(id=>{ if($(id)) $(id).addEventListener('pointerdown',e=>e.stopPropagation()); });
 if($('oCont')) $('oCont').addEventListener('click',()=>{ initAudio(); startGame(Math.max(0,Math.min(998,Store.data.unlocked-1))); });
 $('oEdit').addEventListener('click',()=>{ initAudio(); openEditor(); });
 $('oNew').addEventListener('click',()=>{ initAudio(); startGame(0); });

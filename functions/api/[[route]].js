@@ -8,6 +8,11 @@
      PUT    progress    merge the browser's progress with the saved one, return the result
      DELETE progress    clear the player's saved progress on the server
      GET    leaderboard top players who picked a nickname (no emails or real names)
+     GET    levels      list published community levels (?sort=new|popular&q=&mine=1&limit=&offset=)
+     GET    levels/:id  fetch one published level (rows + metadata)
+     POST   levels      publish a level (Google sign-in ONLY)
+     POST   levels/:id/play increment play count for a published level
+     DELETE levels/:id  delete your own published level
      GET    unsubscribe one-click email opt-out via token (?token=...)
      POST   unsubscribe one-click email opt-out via token
      POST   logout      end this session
@@ -21,7 +26,8 @@
      GitHub: public username (no extra permissions; no email)
    The email is used for game updates only when the player ticks the (unticked by default) updates box. */
 
-const SESSION_DAYS = 90, MAX_BODY = 4096, LEVELS = 999, MAX_STARS = 200, WRITE_GAP = 2;   /* seconds between saves per player */
+const SESSION_DAYS = 90, MAX_BODY = 4096, MAX_LEVEL_BODY = 8192, LEVELS = 999, MAX_STARS = 200, WRITE_GAP = 2;   /* seconds between saves per player */
+const PUBLISH_GAP = 10, MAX_PUBLISHED_PER_USER = 20, ED_ROWS = 12, ED_MINW = 16, ED_MAXW = 120, ED_THEMES = 12, VALID_TILES = '.#^~wSDTGROJPEUABKFLHVM+CXQ';
 const enc = new TextEncoder();
 
 const PROVIDERS = {
@@ -81,6 +87,56 @@ function suggestNick(name) {   /* a starting point from the Google name or GitHu
   let n = String(name).normalize('NFKD').replace(/[^A-Za-z0-9 _.-]/g, '').trim().replace(/\s+/g, ' ').slice(0, 16).trim();
   n = n.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
   return nickError(n) ? null : n;
+}
+
+/* ---------- community levels ---------- */
+function cleanLevelPayload(b) {
+  b = b && typeof b === 'object' ? b : {};
+  const title = typeof b.title === 'string' ? b.title.trim().replace(/\s+/g, ' ') : '';
+  if (title.length < 3 || title.length > 40) return { err: 'Level title must be 3-40 characters.' };
+  if (/[\x00-\x1f\x7f]/.test(title)) return { err: 'Level title contains invalid characters.' };
+  const description = typeof b.description === 'string' ? b.description.trim().replace(/\s+/g, ' ').slice(0, 140) : '';
+  if (/[\x00-\x1f\x7f]/.test(description)) return { err: 'Description contains invalid characters.' };
+  const theme = Math.max(0, Math.min(ED_THEMES - 1, Math.floor(+b.theme) || 0));
+  const ufoFire = b.ufoFire !== false ? 1 : 0;
+  const spdNum = parseFloat(b.speed);
+  const speed = Number.isFinite(spdNum) ? Math.max(0.5, Math.min(2, +spdNum.toFixed(2))) : 1;
+  if (!Array.isArray(b.rows) || b.rows.length !== ED_ROWS) return { err: 'Level must have exactly ' + ED_ROWS + ' rows.' };
+  const rows = b.rows.map(r => (typeof r === 'string' ? r : ''));
+  const width = rows[0].length;
+  if (width < ED_MINW || width > ED_MAXW) return { err: 'Level width must be between ' + ED_MINW + ' and ' + ED_MAXW + '.' };
+  let sCount = 0, dCount = 0, tCount = 0;
+  for (const r of rows) {
+    if (r.length !== width) return { err: 'All rows must be the same width.' };
+    for (const ch of r) {
+      if (VALID_TILES.indexOf(ch) < 0) return { err: 'Unknown tile "' + ch + '" in level.' };
+      if (ch === 'S') sCount++; else if (ch === 'D') dCount++; else if (ch === 'T') tCount++;
+    }
+  }
+  if (sCount !== 1 || dCount !== 1 || tCount !== 1) return { err: 'Level must have exactly one Start (S), Door (D), and Trophy (T).' };
+  const rawPack = '1|' + theme + '|' + rows.map(r => r.replace(/(.)\1{2,}/g, (m, c) => c + m.length)).join('/');
+  const code = btoa(rawPack).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 6000);
+  return { title, description, theme, ufoFire, speed, width, rows, code };
+}
+function fmtLevelRow(r, viewerId, includeRows) {
+  const out = {
+    id: r.id,
+    title: r.title,
+    description: r.description || '',
+    author: r.author || 'Explorer',
+    theme: r.theme | 0,
+    ufoFire: r.ufo_fire === 1,
+    speed: +r.speed || 1,
+    width: r.width | 0,
+    plays: r.plays | 0,
+    createdAt: r.created_at | 0,
+    isOwner: !!(viewerId && r.user_id === viewerId)
+  };
+  if (includeRows) {
+    try { out.rows = JSON.parse(r.rows); } catch (_) { out.rows = []; }
+    out.code = r.code || '';
+  }
+  return out;
 }
 
 /* ---------- sessions ---------- */
@@ -181,6 +237,81 @@ async function route({ request: req, env, params }) {
       .bind(u.id, JSON.stringify(merged), now()).run();
     return json(merged);
   }
+  if (path === 'levels' && m === 'GET') {
+    const url = new URL(req.url);
+    const sort = url.searchParams.get('sort') === 'popular' ? 'popular' : 'new';
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 40);
+    const mine = url.searchParams.get('mine') === '1';
+    const lim = Math.max(1, Math.min(50, parseInt(url.searchParams.get('limit') || '30', 10) || 30));
+    const off = Math.max(0, Math.min(500, parseInt(url.searchParams.get('offset') || '0', 10) || 0));
+    const u = await currentUser(req, env);
+    if (mine && !u) return json({ error: 'Not signed in.' }, 401);
+    const conds = [], binds = [];
+    if (mine) { conds.push('l.user_id = ?'); binds.push(u.id); }
+    if (q) { conds.push('(lower(l.title) LIKE ? OR lower(COALESCE(u.nickname, "")) LIKE ?)'); const like = '%' + q.replace(/[%_]/g, '') + '%'; binds.push(like, like); }
+    const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+    const order = sort === 'popular' ? 'l.plays DESC, l.created_at DESC' : 'l.created_at DESC';
+    const sql = `SELECT l.id, l.user_id, l.title, l.description, l.theme, l.ufo_fire, l.speed, l.width, l.plays, l.created_at, u.nickname AS author
+                 FROM published_levels l
+                 JOIN users u ON u.id = l.user_id
+                 ${where}
+                 ORDER BY ${order}
+                 LIMIT ? OFFSET ?`;
+    const res = await env.DB.prepare(sql).bind(...binds, lim, off).all();
+    const list = (res && Array.isArray(res.results) ? res.results : []).map(r => fmtLevelRow(r, u ? u.id : null, false));
+    return json({ levels: list }, 200, [['cache-control', 'no-store']]);
+  }
+  if (path === 'levels' && m === 'POST') {
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
+    const u = await currentUser(req, env);
+    if (!u) return json({ error: 'Sign in with Google to publish levels.' }, 401);
+    if (u.provider !== 'google') return json({ error: 'Publishing levels requires Google sign-in.' }, 403);
+    const t = now();
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS cnt, MAX(updated_at) AS lastAt FROM published_levels WHERE user_id = ?').bind(u.id).first();
+    if (recent && recent.lastAt && t - recent.lastAt < PUBLISH_GAP) {
+      return json({ error: 'Please wait ' + PUBLISH_GAP + ' seconds before publishing again.' }, 429, [['retry-after', String(PUBLISH_GAP)]]);
+    }
+    if (recent && (recent.cnt | 0) >= MAX_PUBLISHED_PER_USER) {
+      return json({ error: 'You can publish up to ' + MAX_PUBLISHED_PER_USER + ' levels. Delete an older one first.' }, 400);
+    }
+    const text = await req.text(); if (text.length > MAX_LEVEL_BODY) return json({ error: 'Level data is too large.' }, 413);
+    let body; try { body = JSON.parse(text); } catch (e) { return json({ error: 'Bad data.' }, 400); }
+    const cleaned = cleanLevelPayload(body);
+    if (cleaned.err) return json({ error: cleaned.err }, 400);
+    const ins = await env.DB.prepare(
+      'INSERT INTO published_levels (user_id, title, description, theme, ufo_fire, speed, width, rows, code, plays, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
+    ).bind(u.id, cleaned.title, cleaned.description, cleaned.theme, cleaned.ufoFire, cleaned.speed, cleaned.width, JSON.stringify(cleaned.rows), cleaned.code, t, t).run();
+    const id = ins && ins.meta && ins.meta.last_row_id ? ins.meta.last_row_id : null;
+    return json({ id, title: cleaned.title, description: cleaned.description, theme: cleaned.theme, ufoFire: cleaned.ufoFire === 1, speed: cleaned.speed, width: cleaned.width, createdAt: t }, 201);
+  }
+  const lvlPlayM = /^levels\/([1-9]\d{0,9})\/play$/.exec(path);
+  if (lvlPlayM && m === 'POST') {
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
+    const id = parseInt(lvlPlayM[1], 10);
+    await env.DB.prepare('UPDATE published_levels SET plays = plays + 1 WHERE id = ?').bind(id).run();
+    return json({ ok: true });
+  }
+  const lvlM = /^levels\/([1-9]\d{0,9})$/.exec(path);
+  if (lvlM && m === 'GET') {
+    const id = parseInt(lvlM[1], 10);
+    const u = await currentUser(req, env);
+    const r = await env.DB.prepare(
+      `SELECT l.id, l.user_id, l.title, l.description, l.theme, l.ufo_fire, l.speed, l.width, l.rows, l.code, l.plays, l.created_at, u.nickname AS author
+       FROM published_levels l
+       JOIN users u ON u.id = l.user_id
+       WHERE l.id = ?`
+    ).bind(id).first();
+    if (!r) return json({ error: 'Level not found.' }, 404);
+    return json(fmtLevelRow(r, u ? u.id : null, true), 200, [['cache-control', 'no-store']]);
+  }
+  if (lvlM && m === 'DELETE') {
+    if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
+    const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
+    const id = parseInt(lvlM[1], 10);
+    const del = await env.DB.prepare('DELETE FROM published_levels WHERE id = ? AND user_id = ?').bind(id, u.id).run();
+    if (!del || !del.meta || del.meta.changes === 0) return json({ error: 'Level not found or not yours.' }, 404);
+    return json({ ok: true });
+  }
   if (path === 'leaderboard' && m === 'GET') {
     const res = await env.DB.prepare(
       `SELECT u.nickname AS nickname, p.data AS data
@@ -252,6 +383,7 @@ async function route({ request: req, env, params }) {
     if (!sameOrigin(req, env)) return json({ error: 'Bad origin.' }, 403);
     const u = await currentUser(req, env); if (!u) return json({ error: 'Not signed in.' }, 401);
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM published_levels WHERE user_id = ?').bind(u.id),
       env.DB.prepare('DELETE FROM progress WHERE user_id = ?').bind(u.id),
       env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id)

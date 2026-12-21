@@ -43,8 +43,7 @@ D1 database (see [docs/CLOUDFLARE-LOGIN.md](docs/CLOUDFLARE-LOGIN.md)). Stored d
 
 On any other host the sign-in area and leaderboard backend are simply unavailable and everything else works. See [privacy.html](privacy.html).
 
-Custom levels can also be shared with the editor's **SHARE LINK** button: the whole level travels inside the link,
-no server needed.
+Custom levels can also be shared with the editor's **SHARE LINK** button (the whole level travels inside the link, no server needed), or **published with Google sign-in** so anyone can browse and play them on [community.html](community.html).
 
 "RESET PROGRESS" on the title screen (click it twice to confirm) resets the high score, unlocked levels and stars (on the server too when signed in; labelled `(LOCAL)` when signed out). Sound, effects, key bindings and your custom levels are kept. Use the editor's EXPORT / IMPORT to move custom levels between browsers.
 
@@ -79,12 +78,14 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v28` → `embercavern-v29`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v30` → `embercavern-v31`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup
+    community.html        public list of player-published levels
     css/style.css         styles (and the pixel font)
     js/game.js            game, level generator, editor, save logic
+    js/community.js       community levels browser & management client
     js/vendor/three.min.js  three.js r128 (MIT), self-hosted
     fonts/PressStart2P.ttf  Press Start 2P (SIL OFL), self-hosted
     sw.js, manifest.webmanifest, icon.svg, icon-*.png   offline + installable app
