@@ -19,6 +19,13 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
 if(typeof THREE==='undefined'){ fatal('Could not load the 3D engine.<br>Check your connection and reload the page.'); return; }
 
 /* ============================== SAVE DATA (localStorage, no backend) ============================== */
+function storeSig(d){
+  const s='EC3D|'+d.best+'|'+d.unlocked+'|'+d.stars.join(',')+'|'+d.times.join(',')+'|v1';
+  let h1=0x811c9dc5>>>0, h2=0x01000193>>>0;
+  for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); h1=Math.imul(h1^c,0x01000193)>>>0; h2=Math.imul(h2^(c+i),0x85ebca6b)>>>0; }
+  return h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0');
+}
+let saveTampered=false;
 const Store={
   key:'emberCavern3D.v1',
   data:{best:0,unlocked:1,muted:false,stars:[],times:[],fx:true,vol:0.8,amb:true,keys:null},
@@ -33,8 +40,17 @@ const Store={
       this.data.fx=d.fx!==false;
       this.data.vol=Number.isFinite(v)?Math.max(0,Math.min(1,v)):0.8;
       this.data.amb=d.amb!==false;
-      this.data.keys=(d.keys&&typeof d.keys==='object'&&!Array.isArray(d.keys))?d.keys:null; } }catch(e){} },
-  save(){ try{ localStorage.setItem(this.key,JSON.stringify(this.data)); return true; }catch(e){ return false; } },
+      this.data.keys=(d.keys&&typeof d.keys==='object'&&!Array.isArray(d.keys))?d.keys:null;
+      if(typeof d._sig==='string' && d._sig!==storeSig(this.data)){
+        /* Save was edited manually in DevTools: reset progress fields, keep preferences */
+        this.data.best=0; this.data.unlocked=1; this.data.stars=[]; this.data.times=[];
+        saveTampered=true; this.save();
+      } else if(typeof d._sig!=='string'){
+        /* Legacy pre-checksum save: migrate smoothly and sign it */
+        this.save();
+      }
+    } }catch(e){} },
+  save(){ try{ const out=Object.assign({},this.data,{_sig:storeSig(this.data)}); localStorage.setItem(this.key,JSON.stringify(out)); return true; }catch(e){ return false; } },
   reset(){ this.data={best:0,unlocked:1,muted:this.data.muted,stars:[],times:[],fx:this.data.fx,vol:this.data.vol,amb:this.data.amb,keys:this.data.keys}; this.save(); }
 };
 Store.load();
@@ -2983,6 +2999,7 @@ $('pEditor').addEventListener('click',()=>{ pauseEl.style.display='none'; openEd
 
 /* ============================== BOOT ============================== */
 loadLevel(0); state='title'; updateHud(); refreshMenu(); $('hud').style.visibility='hidden';
+if(saveTampered) toast('SAVE DATA WAS MODIFIED<br>PROGRESS RESET',2800);
 openSharedFromHash();                                   /* a #L= share link opens that level in the editor */
 Account.init();                                         /* optional sign-in, only where the Cloudflare API exists */
 requestAnimationFrame(frame);

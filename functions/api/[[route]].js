@@ -28,6 +28,7 @@
 
 const SESSION_DAYS = 90, MAX_BODY = 4096, MAX_LEVEL_BODY = 8192, LEVELS = 999, MAX_STARS = 200, WRITE_GAP = 2;   /* seconds between saves per player */
 const PUBLISH_GAP = 10, MAX_PUBLISHED_PER_USER = 20, ED_ROWS = 12, ED_MINW = 16, ED_MAXW = 120, ED_THEMES = 12, VALID_TILES = '.#^~wSDTGROJPEUABKFLHVM+CXQIYZ=';
+const MAX_UNLOCK_JUMP = 6, MAX_SCORE_PER_LEVEL = 150000, MAX_SCORE_JUMP = 250000;
 const enc = new TextEncoder();
 
 const PROVIDERS = {
@@ -70,6 +71,30 @@ function clean(d) {
 function merge(a, b) {   /* never lose anything: best score, most levels, every star */
   const stars = []; for (let i = 0; i < Math.max(a.stars.length, b.stars.length); i++) stars.push((a.stars[i] | 0) | (b.stars[i] | 0));
   return { best: Math.max(a.best, b.best), unlocked: Math.max(a.unlocked, b.unlocked), stars };
+}
+function checkPlausibleProgress(incoming, saved, hasRow) {
+  /* 1. Trim stars beyond unlocked - 1 (can't have stars for locked levels) */
+  if (incoming.stars.length > incoming.unlocked) incoming.stars = incoming.stars.slice(0, incoming.unlocked);
+  /* 2. Cleared-star consistency (allow generous margin for secret warp zones skipping 2 levels) */
+  const clearedCount = incoming.stars.reduce((t, v) => t + ((v & 1) ? 1 : 0), 0);
+  if (incoming.unlocked > 3 && clearedCount < Math.floor((incoming.unlocked - 1) / 3)) {
+    return 'Progress update rejected (inconsistent level data).';
+  }
+  /* 3. Reasonable score ceiling relative to unlocked levels */
+  const maxByLevel = Math.max(MAX_SCORE_JUMP, incoming.unlocked * MAX_SCORE_PER_LEVEL);
+  if (incoming.best > maxByLevel) {
+    return 'Progress update rejected (implausible score).';
+  }
+  /* 4. Bound single-sync jumps when an existing server save already exists */
+  if (hasRow) {
+    if (incoming.unlocked > saved.unlocked + MAX_UNLOCK_JUMP) {
+      return 'Progress update rejected (implausible level jump).';
+    }
+    if (incoming.best > saved.best + MAX_SCORE_JUMP && incoming.best > incoming.unlocked * MAX_SCORE_PER_LEVEL) {
+      return 'Progress update rejected (implausible score jump).';
+    }
+  }
+  return '';
 }
 
 /* ---------- nicknames ---------- */
@@ -232,6 +257,8 @@ async function route({ request: req, env, params }) {
     if (row && now() - row.updated_at < WRITE_GAP) return json({ error: 'Too many saves, try again in a moment.' }, 429, [['retry-after', String(WRITE_GAP)]]);
     const text = await req.text(); if (text.length > MAX_BODY) return json({ error: 'Too large.' }, 413);
     let incoming; try { incoming = clean(JSON.parse(text)); } catch (e) { return json({ error: 'Bad data.' }, 400); }
+    const bad = checkPlausibleProgress(incoming, saved, !!row);
+    if (bad) return json({ error: bad }, 400);
     const merged = merge(saved, incoming);
     await env.DB.prepare('INSERT INTO progress (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
       .bind(u.id, JSON.stringify(merged), now()).run();
