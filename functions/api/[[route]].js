@@ -27,7 +27,7 @@
    The email is used for game updates only when the player ticks the (unticked by default) updates box. */
 
 const SESSION_DAYS = 90, MAX_BODY = 4096, MAX_LEVEL_BODY = 8192, LEVELS = 999, MAX_STARS = 200, WRITE_GAP = 2;   /* seconds between saves per player */
-const PUBLISH_GAP = 10, MAX_PUBLISHED_PER_USER = 20, ED_ROWS = 12, ED_MINW = 16, ED_MAXW = 120, ED_THEMES = 12, VALID_TILES = '.#^~wSDTGROJPEUABKFLHVM+CXQ';
+const PUBLISH_GAP = 10, MAX_PUBLISHED_PER_USER = 20, ED_ROWS = 12, ED_MINW = 16, ED_MAXW = 120, ED_THEMES = 12, VALID_TILES = '.#^~wSDTGROJPEUABKFLHVM+CXQIYZ=';
 const enc = new TextEncoder();
 
 const PROVIDERS = {

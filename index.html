@@ -18,6 +18,7 @@
 <div id="hud">
   <div>SCORE <b id="hScore">000000</b></div>
   <div>LEVEL <b id="hLevel">1</b></div>
+  <div>TIME <b id="hTime">00:00</b></div>
   <div>LIVES <b id="hLives">3</b></div>
   <div id="hTrophy">TROPHY: <b>NOT YET</b></div>
   <div id="hGun" style="display:none"><b>GUN</b> [X]</div>
@@ -30,6 +31,7 @@
   <div id="fuelwrap"><span id="fuelLab">JET</span> <div id="fuelbar"><div id="fuel"></div></div></div>
 </div>
 <div id="toast"></div>
+<div id="objArrow" style="display:none" aria-hidden="true"></div>
 <div id="overlay">
   <h1 id="oTitle">EMBER<br>CAVERN 3D</h1>
   <h2 id="oSub">Grab the trophy. Escape 50 caves + endless depths.</h2>
@@ -43,6 +45,7 @@
   <div class="menu" id="oLevels"></div>
   <div class="menu">
     <button class="pbtn" id="oCont" style="display:none;color:#6dff8a">CONTINUE LEVEL 1</button>
+    <button class="pbtn" id="oDaily" style="color:#ff9a2a">DAILY CAVE</button>
     <button class="pbtn" id="oNew" style="display:none;color:#6dff8a">NEW GAME (N)</button>
     <button class="pbtn" id="oEdit">LEVEL EDITOR (E)</button>
     <button class="pbtn" id="oCustom">PLAY MY LEVEL (C)</button>
@@ -158,8 +161,16 @@
   <textarea id="eText" spellcheck="false" placeholder="Export puts your level here as text. Paste a level here and press IMPORT to load it."></textarea>
 </div>
 <div id="touch">
-  <div class="grp"><button id="bL" aria-label="Left">◀</button><button id="bD" aria-label="Down / Climb" style="display:none">▼</button><button id="bR" aria-label="Right">▶</button></div>
-  <div class="grp"><button id="bJet" aria-label="Jetpack" style="display:none">JET</button><button id="bF" aria-label="Shoot" style="display:none">✸</button><button id="bJ" aria-label="Jump">▲</button></div>
+  <div class="grp">
+    <button id="bL" aria-label="Left"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M15 5l-8 7 8 7V5z"/></svg></button>
+    <button id="bD" aria-label="Down / Climb" style="display:none"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M5 9l7 8 7-8H5z"/></svg></button>
+    <button id="bR" aria-label="Right"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M9 5l8 7-8 7V5z"/></svg></button>
+  </div>
+  <div class="grp">
+    <button id="bJet" aria-label="Jetpack" style="display:none">JET</button>
+    <button id="bF" aria-label="Shoot" style="display:none"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><circle cx="12" cy="12" r="4"/><path d="M12 2l2 5h-4l2-5zm0 20l-2-5h4l-2 5zM2 12l5-2v4l-5-2zm20 0l-5 2v-4l5 2z"/></svg></button>
+    <button id="bJ" aria-label="Jump"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M5 15l7-8 7 8H5z"/></svg></button>
+  </div>
 </div>
 
 <script src="js/vendor/three.min.js"></script>

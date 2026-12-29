@@ -61,9 +61,9 @@ Monsters:
 | `K` | Kiln Totem | 12 | 500 | Spits fireballs along the floor; takes 2 shots |
 | `X` | Cavern Warden (Boss) | 15 (every 5 levels) | 1500 | Armored guardian that patrols, hops and spits twin fireballs |
 
-Other tiles available in Levels 4–50 and the Level Editor: `L` (climbable ladder/vine), `Q` (quicksand — slows you and swallows you after 2.5 s), `H` (passable framed secret wall),
+Other tiles available in Levels 4–50 and the Level Editor: `L` (climbable ladder/vine), `=` (spring bounce pad), `I` (mid-level checkpoint), `Y` (lever switch), `Z` (locked gate opened by `Y`), `Q` (quicksand — slows you and swallows you after 2.5 s), `H` (passable framed secret wall),
 `V` (secret warp zone), `M` (moving platform), `C` (crumbling platform) and `+` (1-UP extra life; bonus lives are also
-awarded every 20,000 points).
+awarded every 20,000 points). Generated campaign and endless levels also include tall **4-floor (`4F`)** and **5-floor (`5F`) towers** with smooth vertical camera scrolling, an off-screen **Trophy / Exit arrow**, **spider head-stomps**, a **speedrun timer** with saved best times, a **Daily Cave** challenge, and **touch jump tap-pressure sensitivity**.
 
 ## Deploy (any static host)
 Upload the folder as-is; the entry point is `index.html`. There is no build step.
@@ -78,7 +78,7 @@ Upload the folder as-is; the entry point is `index.html`. There is no build step
 | [Vercel](docs/DEPLOYMENT.md#4-vercel) | Import the repo, preset "Other", no build command |
 | [AWS S3 + CloudFront](docs/DEPLOYMENT.md#5-aws-s3--cloudfront) | Private bucket + CloudFront with origin access control, HTTPS, optional custom domain |
 
-After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v30` → `embercavern-v31`) so returning players get the update.
+After you change any site file, bump `CACHE` in `sw.js` (e.g. `embercavern-v31` → `embercavern-v32`) so returning players get the update.
 
 ## Files
     index.html            page + HUD/menu/editor markup
