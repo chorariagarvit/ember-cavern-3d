@@ -142,9 +142,9 @@ function levelSolvable(g){
           }
         }
       }
-      for(const [c2,r2] of stand){ const dy=r-r2; const upLim=jet?9:(onSpring?5:2);
+      for(const [c2,r2] of stand){ const dy=r-r2; const upLim=jet?9:(onSpring?6:2);
         if(dy>upLim||seen.has(id(c2,r2))) continue;
-        let lim=jet?9:(onSpring?5:maxDx(dy));
+        let lim=jet?9:(onSpring?6:maxDx(dy));
         if(!jet&&!onSpring&&r2===r){ for(let cc=Math.min(c,c2)+1;cc<Math.max(c,c2);cc++) if('^~w'.includes(g[r][cc])){ lim--; break; } }
         if(Math.abs(c2-c)>lim) continue; seen.add(id(c2,r2)); q.push([c2,r2]); } }
     return seen; };
@@ -191,7 +191,7 @@ function genLevel(n,seedOverride){            /* n = 4..∞ (1-based) */
 function buildTowerLevel(n,floors,attempt){
   floors=floors===5?5:4;
   const R=mulberry(n*26113+floors*97+attempt*104729), ri=(a,b)=>a+Math.floor(R()*(b-a+1));
-  const FH=4, H=floors*FH+3;                         /* 4F -> H=19, 5F -> H=23 */
+  const FH=5, H=floors*FH+2;                         /* 4F -> H=22, 5F -> H=27 (4 full tiles headroom per floor!) */
   const isBoss=(n>=15&&n%5===0);
   const W=Math.min(76, 46 + (floors-4)*8 + (isBoss?8:0));
   const g=[]; for(let r=0;r<H;r++) g.push(Array(W).fill('.'));
@@ -212,10 +212,11 @@ function buildTowerLevel(n,floors,attempt){
     const rBot=standRows[f], rTop=standRows[f+1];
     set(rTop+1,sc,'.'); set(rTop+1,sc+1,'.');        /* open floor slab */
     for(let r=rTop;r<=rBot;r++) set(r,sc,'L');
-    /* Add a fast spring pad shortcut on the opposite side of the lower floor */
+    /* Add a fast spring pad shortcut on the opposite side of the lower floor with an OPEN shaft above it! */
     const spCol=leftSide?ri(12,18):ri(W-18,W-12);
     if(Math.abs(spCol-sc)>4 && g[rBot][spCol]==='.' && g[rBot+1][spCol]==='#'){
       set(rBot,spCol,'=');
+      set(rTop+1,spCol,'.'); set(rTop+1,spCol+1,'.'); /* open shaft above spring so it launches you to the next floor! */
     }
   }
   const nearLad=(r,c)=>ladderCols.some(sc=>Math.abs(c-sc)<=2);
@@ -1928,7 +1929,7 @@ function checkInteractables(dt){
     if(sp.bounceT>0){ sp.bounceT-=dt; sp.m.userData.cap.position.y=0.3+Math.sin(sp.bounceT*28)*0.12; }
     else sp.m.userData.cap.position.y=0.3;
     if(P.vy<=0.5 && overlap(P.x-0.25,P.y-0.05,P.x+0.25,P.y+0.55,sp.x-0.45,sp.y,sp.x+0.45,sp.y+0.55)){
-      P.vy=19.2; P.onGround=false; P.coyote=0; sp.bounceT=0.35;
+      P.vy=22.0; P.onGround=false; P.coyote=0; sp.bounceT=0.35;
       SFX.spring(); spawn(sp.x,sp.y+0.35,0xff4b6e,10,3.5); feel(0.06,0.1,0,15);
     }
   }
